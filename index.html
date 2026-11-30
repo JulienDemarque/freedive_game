@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#062a36" />
+  <title>Depth — Freedive</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="c"></canvas>
+
+    <div id="hud">
+      <div id="top-bar">
+        <div class="meter" aria-label="Breath">
+          <span class="meter-label">O₂</span>
+          <div class="meter-track"><div id="o2-fill" class="meter-fill"></div></div>
+        </div>
+        <div id="depth-readout"><span id="depth-m">0</span><span class="unit">m</span></div>
+      </div>
+
+      <div id="hint" class="panel">
+        <p class="brand">Depth</p>
+        <p class="sub">Hold to kick down · release to float</p>
+        <button id="start-btn" type="button">Dive</button>
+      </div>
+
+      <div id="fail" class="panel hidden">
+        <p class="brand">Blackout</p>
+        <p class="sub">Breath ran out. Surface sooner next time.</p>
+        <p class="stat">Max <span id="fail-depth">0</span> m</p>
+        <button id="retry-btn" type="button">Try again</button>
+      </div>
+
+      <div id="touch-hint" class="hidden">Hold anywhere to kick</div>
+    </div>
+  </div>
+
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
