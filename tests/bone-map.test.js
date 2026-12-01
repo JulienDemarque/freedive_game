@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BONE_MAP,
+  FACING_YAW_FIX,
   HUMAN_ASSET,
   HUMAN_GLB_URL,
   kickBoneNames,
@@ -17,6 +18,12 @@ describe("HUMAN_ASSET license", () => {
     expect(HUMAN_GLB_URL).toContain("male-base.glb");
     expect(HUMAN_ASSET.sourceUrl).toContain("itch.io");
     expect(HUMAN_ASSET.mirrorUrl).toContain("github.com");
+  });
+});
+
+describe("facing yaw fix", () => {
+  it("applies +90° Y so metarig face lands on anatomical −Z before swimPose", () => {
+    expect(FACING_YAW_FIX).toBeCloseTo(Math.PI / 2, 10);
   });
 });
 
