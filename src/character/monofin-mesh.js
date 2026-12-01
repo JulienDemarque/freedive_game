@@ -25,10 +25,10 @@ function halfSpan(t) {
 }
 
 function thickness(t) {
-  // Distinct rubber boot volume, then a clear handoff into thin carbon foil.
-  if (t < 0.2) return THREE.MathUtils.lerp(0.15, 0.1, t / 0.2);
-  if (t < 0.42) return THREE.MathUtils.lerp(0.1, 0.022, (t - 0.2) / 0.22);
-  return Math.max(0.005, 0.022 * (1 - (t - 0.42) * 0.95));
+  // Chunky rubber boot for side-cam silhouette, then handoff into thin foil.
+  if (t < 0.22) return THREE.MathUtils.lerp(0.18, 0.11, t / 0.22);
+  if (t < 0.45) return THREE.MathUtils.lerp(0.11, 0.022, (t - 0.22) / 0.23);
+  return Math.max(0.005, 0.022 * (1 - (t - 0.45) * 0.95));
 }
 
 function foilZ(v, thick) {
@@ -36,11 +36,10 @@ function foilZ(v, thick) {
   return thick * 0.5 * (0.4 + 0.6 * Math.pow(Math.max(edge, 0), 0.55));
 }
 
-/** Elliptical boot cross-section — rounded silhouette from +X side cams. */
+/** Near-circular boot cross-section — side cams must read volume, not a plank. */
 function bootZ(v, thick) {
   const ee = Math.sqrt(Math.max(0, 1 - v * v));
-  // Keep a full ellipse so side cams read rubber volume, not a plank.
-  return thick * 0.5 * (0.85 * ee + 0.15);
+  return thick * 0.5 * Math.max(ee, 0.35);
 }
 
 /**
