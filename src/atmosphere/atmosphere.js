@@ -1,11 +1,14 @@
 import * as THREE from "three";
 import { createWorld } from "./world.js";
 import {
+  abyssGlowScale,
   causticFade,
   depthFactor,
   fogColorAtDepth,
   fogDensityAtDepth,
+  lightFloor,
   midCausticFade,
+  midGlowScale,
   midShaftFade,
   shaftFade,
   snowFarOpacity,
@@ -78,22 +81,21 @@ export function createAtmosphere(opts) {
     renderer.setClearColor(hex, 1);
     scene.fog.density = fogDensityAtDepth(depth);
 
-    hemi.intensity = THREE.MathUtils.lerp(1.15, 0.16, t);
+    hemi.intensity = lightFloor(THREE.MathUtils.lerp(1.15, 0.22, t), 0.28);
     hemi.color.setHex(depth < 20 ? 0xc8fff6 : depth < 40 ? 0x88d0e0 : 0x4a78a8);
-    sun.intensity = THREE.MathUtils.lerp(1.55, 0.06, Math.pow(t, 0.82));
-    deepFill.intensity = THREE.MathUtils.lerp(0.08, 0.62, t);
-    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.18, 0.68, t);
+    sun.intensity = THREE.MathUtils.lerp(1.55, 0.1, Math.pow(t, 0.82));
+    deepFill.intensity = lightFloor(THREE.MathUtils.lerp(0.12, 0.62, t), 0.32);
+    renderer.toneMappingExposure = lightFloor(THREE.MathUtils.lerp(1.18, 0.72, t), 0.8);
 
     const px = diverPos?.x ?? 0;
     const pz = diverPos?.z ?? 0;
     shaftLight.intensity = THREE.MathUtils.lerp(2.0, 0, THREE.MathUtils.clamp(depth / 24, 0, 1));
     shaftLight.position.x = px * 0.2;
     shaftLight.position.z = pz * 0.2 + 4;
-    midGlow.intensity =
-      THREE.MathUtils.lerp(0.15, 0.7, THREE.MathUtils.smoothstep(depth, 10, 28)) *
-      (1 - THREE.MathUtils.smoothstep(depth, 34, 48));
+    // Crossfade mid → abyss so ~40 m never drops to a black hole (playtest regression)
+    midGlow.intensity = midGlowScale(depth);
     midGlow.position.set(px * 0.25, -22, pz * 0.25);
-    abyssGlow.intensity = THREE.MathUtils.smoothstep(depth, 36, 55) * 0.55;
+    abyssGlow.intensity = abyssGlowScale(depth);
     abyssGlow.position.set(px * 0.2, -48, pz * 0.2 + 2);
 
     world.surface.material.opacity = THREE.MathUtils.lerp(0.5, 0.01, Math.min(1, depth / 18));
