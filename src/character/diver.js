@@ -151,15 +151,31 @@ export function createMonofinDiver() {
   shin.scale.set(1.02, 1, 0.84);
   legs.add(shin);
 
-  const { monofin, tip } = createMonofinAssembly();
+  const { monofin, mid, tip } = createMonofinAssembly();
   monofin.position.set(0, -0.78, 0);
   legs.add(monofin);
 
   root.position.set(0, -1.2, 0);
 
+  // Shoulder orbit bases — kick writer shifts +Y toward the fingertip anchor.
+  const shoulderBaseL = leftArm.position.clone();
+  const shoulderBaseR = rightArm.position.clone();
+
   return {
     root,
-    joints: { chest, hips, legs, monofin, tip, leftArm, rightArm },
+    joints: {
+      chest,
+      hips,
+      legs,
+      monofin,
+      mid,
+      tip,
+      leftArm,
+      rightArm,
+      shoulderBaseL,
+      shoulderBaseR,
+      chestScale: chest.scale,
+    },
     source: "procedural",
   };
 }

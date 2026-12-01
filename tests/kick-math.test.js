@@ -182,15 +182,19 @@ describe("undulationSample (λ ≈ 0.5 BL)", () => {
     expect(tipFlex).toBeLessThan(3.0);
   });
 
-  it("ramps amp proximal→distal with tipOsc ≥ monofinX and hush arms", () => {
+  it("grows amp into distal tip with tibia-colinear pocket", () => {
     expect(UNDULATION.chestX).toBeLessThan(UNDULATION.hipsX);
     expect(UNDULATION.hipsX).toBeLessThan(UNDULATION.legsX);
-    expect(UNDULATION.legsX).toBeLessThanOrEqual(UNDULATION.monofinX);
-    expect(UNDULATION.monofinX).toBeLessThanOrEqual(UNDULATION.tipOsc);
-    expect(UNDULATION.tipOsc).toBeGreaterThanOrEqual(UNDULATION.monofinX);
-    expect(UNDULATION.armX).toBeLessThanOrEqual(0.008);
+    // Pocket locked to shin line — no independent monofin pitch
+    expect(UNDULATION.monofinX).toBe(0);
+    expect(UNDULATION.midOsc).toBeGreaterThan(0.4);
+    expect(UNDULATION.tipOsc).toBeGreaterThan(UNDULATION.midOsc);
+    expect(UNDULATION.tipOsc + UNDULATION.midOsc).toBeGreaterThan(1.4);
+    expect(UNDULATION.chestOpen).toBeGreaterThan(0.04);
+    expect(UNDULATION.shoulderShift).toBeGreaterThan(0.03);
+    expect(UNDULATION.armCounter).toBeGreaterThanOrEqual(0.85);
     expect(UNDULATION.armZBase).toBeLessThanOrEqual(0.006);
-    expect(UNDULATION.armZOsc).toBeLessThanOrEqual(0.004);
+    expect(UNDULATION.armZOsc).toBeLessThanOrEqual(0.006);
   });
 
   it("lags stations as a traveling wave (sample)", () => {
@@ -199,13 +203,35 @@ describe("undulationSample (λ ≈ 0.5 BL)", () => {
     const s = undulationSample(phase, amp);
     expect(s.chestX).not.toBe(s.hipsX);
     expect(s.hipsX).not.toBe(s.legsX);
-    expect(s.legsX).not.toBe(s.monofinX);
     expect(s.monofinX).toBeCloseTo(Math.sin(phase - MONOFIN_CREST_LAG) * amp * UNDULATION.monofinX, 9);
-    expect(s.tipX).toBeCloseTo(UNDULATION.tipBase + Math.sin(phase - TIP_LAG) * amp * UNDULATION.tipOsc, 9);
+    expect(s.midX).toBeCloseTo(Math.sin(phase - TIP_LAG + 0.28) * amp * UNDULATION.midOsc, 9);
+    expect(s.tipX).toBeCloseTo(Math.sin(phase - TIP_LAG) * amp * UNDULATION.tipOsc, 9);
+    expect(UNDULATION.tipBase).toBe(0);
     // Chest vs hips opposite sign at hip crest (S, not V-hinge)
     const hipCrest = HIPS_LAG + Math.PI * 0.5;
     const atHip = undulationSample(hipCrest, 1);
     expect(Math.sign(atHip.chestX)).not.toBe(Math.sign(atHip.hipsX));
+  });
+
+  it("anchors fingertips: arms counter chest while shoulders orbit", () => {
+    const amp = 1;
+    const chestCrest = CHEST_LAG + Math.PI * 0.5;
+    const s = undulationSample(chestCrest, amp);
+    expect(s.chestX).toBeGreaterThan(0);
+    expect(s.chestOpen).toBeGreaterThan(0);
+    // Counter chest so hands stay on swim axis (dominant term)
+    expect(s.armX).toBeLessThan(0);
+    expect(s.armX).toBeCloseTo(
+      -s.chestX * UNDULATION.armCounter + s.shoulderShift * UNDULATION.armFromShoulder,
+      9
+    );
+    // Shoulder orbit is non-zero across the cycle (not frozen to swim axis)
+    let maxShift = 0;
+    for (let i = 0; i < 16; i++) {
+      const p = (i / 16) * Math.PI * 2;
+      maxShift = Math.max(maxShift, Math.abs(undulationSample(p, 1).shoulderShift));
+    }
+    expect(maxShift).toBeGreaterThan(0.03);
   });
 });
 

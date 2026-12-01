@@ -32,12 +32,12 @@
 </head>
 <body>
   <div id="grid">
-    <div class="cell" id="c-side"><div class="label">Side kick (λ S-curve)</div></div>
+    <div class="cell" id="c-side"><div class="label">Side (fingertip anchor)</div></div>
     <div class="cell" id="c-ots"><div class="label">OTS kick</div></div>
-    <div class="cell" id="c-fin"><div class="label">Fin flex close</div></div>
+    <div class="cell" id="c-fin"><div class="label">Fin distal flex</div></div>
     <div class="cell" id="c-top"><div class="label">Top kick</div></div>
     <div class="cell" id="c-dive"><div class="label">Dive pitch kick</div></div>
-    <div class="cell" id="c-crest"><div class="label">Downbeat crest</div></div>
+    <div class="cell" id="c-crest"><div class="label">Chest open crest</div></div>
   </div>
   <div id="status">loading…</div>
   <script type="module">
@@ -45,6 +45,8 @@
     import {
       createDiver,
       applyDiverOrientation,
+      applyChestOpen,
+      applyShoulderShift,
       updateDolphinKick,
       CHEST_LAG,
       HIPS_LAG,
@@ -55,14 +57,16 @@
 
     const status = document.getElementById("status");
     const created = await createDiver();
-    status.textContent = `source=${created.source} · λ≈0.5 BL undulation`;
+    status.textContent = `source=${created.source} · fingertip-anchor undulation`;
     document.body.dataset.ready = "1";
 
-    // Diagnostic freezes: chest↔hips S-curve + tip ventral/dorsal (λ map)
+    // Diagnostic freezes: S-curve, chest open, tip ventral/dorsal
     const S_CURVE_PHASE = HIPS_LAG + Math.PI * 0.5; // hips peak; chest opposite (Δφ≈π)
     const CHEST_CREST_PHASE = CHEST_LAG + Math.PI * 0.5;
     const TIP_VENTRAL_PHASE = TIP_LAG + Math.PI * 1.5;
     const TIP_DORSAL_PHASE = TIP_LAG + Math.PI * 0.5;
+    // Moderate distal flex — proximal stays readable as tibia-colinear
+    const TIP_FLEX_PHASE = TIP_LAG + Math.PI * 1.25;
 
     const views = [
       {
@@ -89,17 +93,19 @@
         id: "c-fin",
         cam: (diver) => {
           const tip = diver.getObjectByName("MonofinTip");
+          const midJoint = diver.getObjectByName("MonofinMid");
           const mount = diver.getObjectByName("FinMount") || diver.getObjectByName("Monofin");
           const tipP = tip ? tip.getWorldPosition(new THREE.Vector3()) : diver.position.clone().add(new THREE.Vector3(0, -0.3, 1.4));
+          const midP = midJoint ? midJoint.getWorldPosition(new THREE.Vector3()) : tipP;
           const mountP = mount ? mount.getWorldPosition(new THREE.Vector3()) : tipP.clone().add(new THREE.Vector3(0, 0.2, -0.6));
-          const mid = tipP.clone().lerp(mountP, 0.45);
+          const focus = mountP.clone().lerp(tipP, 0.55).lerp(midP, 0.2);
           return {
-            pos: new THREE.Vector3(mid.x + 1.85, mid.y + 0.35, mid.z + 0.05),
-            look: mid,
+            pos: new THREE.Vector3(focus.x + 1.9, focus.y + 0.4, focus.z + 0.1),
+            look: focus,
           };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.05; },
-        freezePhase: TIP_VENTRAL_PHASE,
+        freezePhase: TIP_FLEX_PHASE,
       },
       {
         id: "c-top",
@@ -126,7 +132,7 @@
           return { pos: new THREE.Vector3(p.x + 3.2, p.y + 0.35, p.z + 0.2), look: p.clone().add(new THREE.Vector3(0, -0.15, 0.55)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.15; },
-        freezePhase: TIP_VENTRAL_PHASE,
+        freezePhase: CHEST_CREST_PHASE,
       },
     ];
 
@@ -184,11 +190,21 @@
       const amp = kickAmplitude(0.95, 1.2);
       const s = undulationSample(phase, amp);
       joints.chest.rotation.x = s.chestX;
+      applyChestOpen(joints, s.chestOpen);
       joints.hips.rotation.x = s.hipsX;
       joints.legs.rotation.x = s.legsX;
       joints.monofin.rotation.x = s.monofinX;
+      if (joints.mid) joints.mid.rotation.x = s.midX;
       joints.tip.rotation.x = s.tipX;
-      // Arms stay on streamline / swim axis (not wave-driven).
+      applyShoulderShift(joints, s.shoulderShift);
+      if (typeof joints.anchorFingertips === "function") {
+        joints.anchorFingertips();
+      } else if (joints.leftArm && joints.rightArm) {
+        joints.leftArm.rotation.x = s.armX;
+        joints.rightArm.rotation.x = s.armX;
+        joints.leftArm.rotation.z = s.armZ;
+        joints.rightArm.rotation.z = -s.armZ;
+      }
     }
 
     function frame() {

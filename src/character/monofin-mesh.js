@@ -27,14 +27,17 @@ export function makeMonofinBlade() {
   return geo;
 }
 
-/** Proximal stub (neck → mid) — optional mid-blade plate on the pocket. */
+/**
+ * Long proximal plate (neck → mid-blade) stays on `monofin` so shin → pocket →
+ * proximal read as one straight line when monofinX ≈ 0.
+ */
 export function makeMonofinProximalBlade() {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0.02);
-  shape.lineTo(0.14, 0);
-  shape.bezierCurveTo(0.26, -0.02, 0.3, -0.08, 0.28, -0.14);
-  shape.lineTo(-0.28, -0.14);
-  shape.bezierCurveTo(-0.3, -0.08, -0.26, -0.02, -0.14, 0);
+  shape.lineTo(0.15, 0);
+  shape.bezierCurveTo(0.28, -0.03, 0.36, -0.12, 0.34, -0.34);
+  shape.lineTo(-0.34, -0.34);
+  shape.bezierCurveTo(-0.34, -0.1, -0.28, -0.03, -0.15, 0);
   shape.lineTo(0, 0.02);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
@@ -49,12 +52,51 @@ export function makeMonofinProximalBlade() {
   return geo;
 }
 
+/** Short mid-blade segment under the first flex hinge. */
+export function makeMonofinMidBlade() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.01);
+  shape.lineTo(0.26, 0);
+  shape.lineTo(0.3, -0.14);
+  shape.lineTo(-0.3, -0.14);
+  shape.lineTo(-0.26, 0);
+  shape.lineTo(0, 0.01);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.018,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.006,
+    bevelSegments: 2,
+    curveSegments: 10,
+  });
+  geo.translate(0, 0, -0.009);
+  return geo;
+}
+
 /**
- * Distal crescent in tip-local space (majority of the visible blade).
- * Parenting under tip makes tipX read as blade flex past the pocket.
+ * Distal crescent in tip-local space — outer flex lives here.
  */
 export function makeMonofinDistalBlade() {
-  return makeMonofinBlade();
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.01);
+  shape.lineTo(0.24, 0);
+  shape.bezierCurveTo(0.44, -0.04, 0.54, -0.18, 0.56, -0.38);
+  shape.bezierCurveTo(0.32, -0.32, 0.12, -0.28, 0, -0.26);
+  shape.bezierCurveTo(-0.12, -0.28, -0.32, -0.32, -0.56, -0.38);
+  shape.bezierCurveTo(-0.54, -0.18, -0.44, -0.04, -0.24, 0);
+  shape.lineTo(0, 0.01);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.018,
+    bevelEnabled: true,
+    bevelThickness: 0.005,
+    bevelSize: 0.008,
+    bevelSegments: 2,
+    curveSegments: 18,
+  });
+  geo.translate(0, 0, -0.009);
+  return geo;
 }
 
 /** Shared materials for Depth monofin (body suit materials stay with the mesh). */
@@ -81,10 +123,9 @@ export function createMonofinMaterials() {
 }
 
 /**
- * Build monofin hierarchy: pocket + neck (+ short proximal) on `monofin`;
- * main crescent under `tip` so tip rotation curves the blade vs the pocket.
- * Parent the returned `monofin` group under feet / legs.
- * @returns {{ monofin: THREE.Group, tip: THREE.Group }}
+ * Hierarchy: pocket + neck + proximal on `monofin` (tibia line);
+ * `mid` then `tip` carry progressive distal flex so the blade curves.
+ * @returns {{ monofin: THREE.Group, mid: THREE.Group, tip: THREE.Group }}
  */
 export function createMonofinAssembly() {
   const { finMat, bladeMat, tipMat } = createMonofinMaterials();
@@ -92,8 +133,6 @@ export function createMonofinAssembly() {
   const monofin = new THREE.Group();
   monofin.name = "Monofin";
 
-  // Elongated pocket for plantarflexed feet: long along blade axis (local Y),
-  // wide ±X for both feet, thin in Z — not a standing-heel bulb.
   const footPocket = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.16, 4, 10), finMat);
   footPocket.position.set(0, 0.1, 0);
   footPocket.scale.set(1.85, 1.05, 0.85);
@@ -103,25 +142,33 @@ export function createMonofinAssembly() {
   finNeck.position.set(0, -0.03, 0);
   monofin.add(finNeck);
 
-  // Short proximal plate stays with the pocket (neck → mid).
   const proximalBlade = new THREE.Mesh(makeMonofinProximalBlade(), bladeMat);
   proximalBlade.name = "MonofinProximalBlade";
   proximalBlade.position.set(0, -0.04, 0);
   proximalBlade.scale.set(0.95, 1.0, 1);
   monofin.add(proximalBlade);
 
-  // Tip hinge just past the neck — whole distal crescent flexes with tipX.
+  // First distal hinge — well past pocket/proximal so tibia line stays readable.
+  const mid = new THREE.Group();
+  mid.name = "MonofinMid";
+  mid.position.set(0, -0.38, 0);
+  monofin.add(mid);
+
+  const midBlade = new THREE.Mesh(makeMonofinMidBlade(), bladeMat);
+  midBlade.name = "MonofinMidBlade";
+  midBlade.position.set(0, 0.01, 0);
+  mid.add(midBlade);
+
+  // Outer tip hinge — stronger lag/amp for readable distal curve.
   const tip = new THREE.Group();
   tip.name = "MonofinTip";
-  tip.position.set(0, -0.12, 0);
-  monofin.add(tip);
+  tip.position.set(0, -0.14, 0);
+  mid.add(tip);
 
   const distalBlade = new THREE.Mesh(makeMonofinDistalBlade(), tipMat);
   distalBlade.name = "MonofinDistalBlade";
-  // Blade geometry origin at the neck line; tip sits at the flex hinge.
-  distalBlade.position.set(0, 0.02, 0);
-  distalBlade.scale.set(0.95, 1.0, 1);
+  distalBlade.position.set(0, 0.01, 0);
   tip.add(distalBlade);
 
-  return { monofin, tip };
+  return { monofin, mid, tip };
 }
