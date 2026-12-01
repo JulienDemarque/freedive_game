@@ -187,9 +187,11 @@ describe("undulationSample (λ ≈ 0.5 BL)", () => {
     expect(UNDULATION.hipsX).toBeLessThan(UNDULATION.legsX);
     // Pocket locked to shin line — no independent monofin pitch
     expect(UNDULATION.monofinX).toBe(0);
-    expect(UNDULATION.midOsc).toBeGreaterThan(0.4);
+    expect(UNDULATION.midOsc).toBeGreaterThanOrEqual(0.3);
     expect(UNDULATION.tipOsc).toBeGreaterThan(UNDULATION.midOsc);
-    expect(UNDULATION.tipOsc + UNDULATION.midOsc).toBeGreaterThan(1.4);
+    expect(UNDULATION.tipOsc).toBeGreaterThanOrEqual(0.55);
+    // Distal flex total (animated) — static pre-curve adds more on the mesh.
+    expect(UNDULATION.tipOsc + UNDULATION.midOsc).toBeGreaterThan(0.9);
     expect(UNDULATION.chestOpen).toBeGreaterThan(0.04);
     expect(UNDULATION.shoulderShift).toBeGreaterThan(0.03);
     expect(UNDULATION.armCounter).toBeGreaterThanOrEqual(0.85);

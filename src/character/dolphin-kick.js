@@ -133,8 +133,8 @@ export function updateIdleFlutter(joints, time) {
   joints.hips.rotation.x = -idle * 0.38; // opposite sign → idle S hint
   joints.legs.rotation.x = idle * 0.72;
   joints.monofin.rotation.x = 0;
-  if (joints.mid) joints.mid.rotation.x = idle * 0.55;
-  if (joints.tip) joints.tip.rotation.x = idle * 1.05;
+  if (joints.mid) joints.mid.rotation.x = idle * 0.45;
+  if (joints.tip) joints.tip.rotation.x = idle * 0.85;
   applyShoulderShift(joints, idle * 0.05);
   if (typeof joints.anchorFingertips === "function") {
     joints.anchorFingertips();

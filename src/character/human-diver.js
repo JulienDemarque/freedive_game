@@ -306,10 +306,14 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   if (shinL && shinR) {
     posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
   }
+  // Collapse foot/toe meshes — any residual plantarflex bulge reads as an
+  // ankle hinge against the shin-line fairing.
+  for (const b of [footL, footR, toeL, toeR]) {
+    if (b) b.scale.multiplyScalar(0.05);
+  }
 
-  // Monofin on shinL so shin → foot pocket → proximal stay colinear (thigh
-  // mount broke that line when the shin bind pose differed). Kick still drives
-  // thighs as `legs`; shins inherit the wave. Blade extends local −Y after π flip.
+  // Monofin on shinR (near +X cameras): blade −Y continues shin +Y so
+  // shin → pocket → proximal stay colinear. Kick still drives both thighs.
   const { monofin, mid, tip } = createMonofinAssembly();
   const finMount = new THREE.Group();
   finMount.name = "FinMount";
@@ -319,35 +323,40 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   footR.updateWorldMatrix(true, false);
   if (toeL) toeL.updateWorldMatrix(true, false);
   if (toeR) toeR.updateWorldMatrix(true, false);
-  const shinMount = shinL ?? thighL;
-  shinMount.updateWorldMatrix(true, false);
 
-  const tipL = (toeL ?? footL).getWorldPosition(new THREE.Vector3());
-  const tipR = (toeR ?? footR).getWorldPosition(new THREE.Vector3());
-  const ankleL = footL.getWorldPosition(new THREE.Vector3());
-  const ankleR = footR.getWorldPosition(new THREE.Vector3());
-  // Pocket center: midway ankles→toes so the capsule wraps pointed feet.
-  const toeMid = tipL.clone().add(tipR).multiplyScalar(0.5);
-  const ankleMid = ankleL.clone().add(ankleR).multiplyScalar(0.5);
-  const pocketMid = toeMid.clone().add(ankleMid).multiplyScalar(0.5);
-  // Continue past toes along the pointed-foot axis (shin → toes).
-  const alongFeet = toeMid.clone().sub(ankleMid);
-  if (alongFeet.lengthSq() < 1e-8) {
-    alongFeet.set(0, 1, 0).applyQuaternion(shinMount.getWorldQuaternion(new THREE.Quaternion()));
-  } else {
-    alongFeet.normalize();
-  }
-  pocketMid.addScaledVector(alongFeet, 0.05);
+  // Prefer shinR: side/crest cameras sit on +X, so the near calf must own
+  // the fin. Mounting on shinL made the near (right) ankle read as a false
+  // hinge against a far-leg fin.
+  const shinMount = shinR ?? shinL ?? thighR ?? thighL;
+  shinMount.updateWorldMatrix(true, false);
+  const footNear = shinMount === shinR ? footR : footL;
+  const toeNear = shinMount === shinR ? toeR : toeL;
+  const ankle = footNear.getWorldPosition(new THREE.Vector3());
+  const tipPt = (toeNear ?? footNear).getWorldPosition(new THREE.Vector3());
+  const pocketMid = ankle.clone().lerp(tipPt, 0.55);
   shinMount.worldToLocal(pocketMid);
-  finMount.position.copy(pocketMid);
+  // Fairing on the near-shin centerline; sit slightly past the ankle so the
+  // proximal plate overlaps the calf (no residual ankle silhouette).
+  finMount.position.set(0, pocketMid.y + 0.04, 0);
   shinMount.add(finMount);
-  // Aim fin local −Y along ankle→toe so proximal blade stays tibia-colinear
-  // (π-about-X alone followed the shin bone bind twist, not the pointed feet).
+  // Full world basis (not setFromUnitVectors): pin shin +Y (tipward) and
+  // blade width. Keep the basis right-handed: with finY = −shinY we must
+  // also negate shinZ, else setFromRotationMatrix polar-decomposes a
+  // reflection and the proximal ends ~130° off the tibia.
   {
-    const qWorld = new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(0, -1, 0),
-      alongFeet
+    const e = shinMount.matrixWorld.elements;
+    const shinY = new THREE.Vector3(e[4], e[5], e[6]).normalize();
+    let shinX = new THREE.Vector3(e[0], e[1], e[2]).normalize();
+    const shinZ = new THREE.Vector3().crossVectors(shinX, shinY).normalize();
+    shinX = new THREE.Vector3().crossVectors(shinY, shinZ).normalize();
+    // Fin local: +Y toward pocket/knee, −Y tipward (= shin +Y), +X = width.
+    // x × y = shinX × (−shinY) = −shinZ → use −shinZ for +Z.
+    const basis = new THREE.Matrix4().makeBasis(
+      shinX,
+      shinY.clone().negate(),
+      shinZ.clone().negate()
     );
+    const qWorld = new THREE.Quaternion().setFromRotationMatrix(basis);
     const qParent = shinMount.getWorldQuaternion(new THREE.Quaternion());
     finMount.quaternion.copy(qParent).invert().multiply(qWorld);
   }
@@ -388,8 +397,7 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     ? { x: shoulderR.position.x, y: shoulderR.position.y, z: shoulderR.position.z }
     : null;
 
-  // Fin mount is aimed (local −Y along ankle→toe), not π-flipped — write
-  // kick angles directly so distal flex trails the tibia line.
+  // World-aimed mount (no π flip) — write mid/tip angles directly.
   const monofinJoint = monofin;
   const midJoint = mid;
   const tipJoint = tip;
@@ -433,3 +441,4 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     source: "human-glb",
   };
 }
+

@@ -77,15 +77,19 @@ export const UNDULATION = Object.freeze({
   /** Shoulder orbit along streamline toward hands (position delta × amp). */
   shoulderShift: 0.09,
   hipsX: 0.38,
-  legsX: 0.82,
+  /** Quieter knee so shin→fin colinearity isn’t masked by thigh bend. */
+  legsX: 0.48,
   /** Pocket locked to shin/legs — do not break tibia→proximal colinearity. */
   monofinX: 0,
   /** No static tip bias — feet already plantarflex; distal flex is pure wave. */
   tipBase: 0,
-  /** Mid-blade hinge (shares distal flex so the blade curves, not a single kink). */
-  midOsc: 0.55,
-  /** Distal tip hinge — stronger than mid; curvature lives past proximal. */
-  tipOsc: 1.05,
+  /** Outer tip-edge lag (on top of static pre-curve). */
+  midOsc: 0.45,
+  /**
+   * Distal stack whip. Moderate so pre-curve stays readable as tip flex
+   * without flipping the blade face-on.
+   */
+  tipOsc: 0.85,
   /** Procedural fallback: armX ≈ −chestX·armCounter + shoulderShift·armFromShoulder */
   armCounter: 1.0,
   armFromShoulder: 1.2,
