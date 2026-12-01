@@ -38,7 +38,7 @@ Open `http://127.0.0.1:8765/`.
 | Phone | Left stick | Right pad (drag up) |
 | Desktop | WASD / arrows | Space or Shift |
 
-Release thrust to glide. Empty O₂ → blackout. Optional soft audio bed (mute toggle).
+Release thrust to glide. Thrust drives a monofin dolphin kick (soft-capped ~1.2 m/s cruise / 2.2 max). Empty O₂ → blackout. Optional soft audio bed (mute toggle).
 
 ## Test
 
@@ -55,3 +55,4 @@ Watch mode: `npm run test:watch`. CI runs on every PR (`.github/workflows/test.y
 - **Slice 1b:** steer + thrust, seabed/kelp presence
 - **Slice 2:** O₂ + CO₂ + MDR + free-fall buoyancy
 - **Slice 3:** modular atmosphere — depth identity at 5 / 25 / 50 m
+- **Monofin (FG-11):** `src/character/` procedural monofin + dolphin-kick + kick-math tests

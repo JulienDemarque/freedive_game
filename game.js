@@ -1,6 +1,14 @@
 import * as THREE from "three";
 import { createAtmosphere, createAudioBed } from "./src/atmosphere/index.js";
 import {
+  createMonofinDiver,
+  applyDiverOrientation as orientDiver,
+  applyKickThrust,
+  updateDolphinKick,
+  updateIdleFlutter,
+  softCapSpeed,
+} from "./src/character/index.js";
+import {
   SURFACE_Y,
   MAX_VISUAL_DEPTH,
   HR_SURFACE,
@@ -21,6 +29,7 @@ import {
   isUnderwater,
   stepBreath,
   updateOverTheShoulderCamera,
+  freefallBlend,
 } from "./src/core/index.js";
 
 // Tunables / buoyancy / breath live in src/core — see docs/freedive-physics.md
@@ -52,6 +61,7 @@ const state = {
   maxDepth: 0,
   velocity: new THREE.Vector3(),
   kickPhase: 0,
+  lastKickCrest: -1,
   time: 0,
   yaw: 0,
   pitch: 0.35, // nose slightly down
@@ -85,75 +95,16 @@ const atmosphere = createAtmosphere({
 const audioBed = createAudioBed();
 audioBed.bindMuteButton();
 
-// ========== DIVER ========== (monofin worker owns mesh + kick anim)
-const diver = new THREE.Group();
+// ========== DIVER ========== (src/character — FG-11)
+const { root: diver, joints: diverJoints } = createMonofinDiver();
 scene.add(diver);
-
-const skin = new THREE.MeshStandardMaterial({ color: 0xc48a6a, roughness: 0.7, metalness: 0.05 });
-const suit = new THREE.MeshStandardMaterial({ color: 0x1b3a48, roughness: 0.55, metalness: 0.1 });
-const accent = new THREE.MeshStandardMaterial({ color: 0x2ec4b6, roughness: 0.4, metalness: 0.2 });
-const finMat = new THREE.MeshStandardMaterial({ color: 0x16323c, roughness: 0.45, metalness: 0.15 });
-
-const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.55, 6, 12), suit);
-torso.position.y = 0.15;
-diver.add(torso);
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 16), skin);
-head.position.y = 0.72;
-diver.add(head);
-const mask = new THREE.Mesh(
-  new THREE.BoxGeometry(0.28, 0.1, 0.12),
-  new THREE.MeshStandardMaterial({ color: 0x11181c, roughness: 0.3, metalness: 0.4 })
-);
-mask.position.set(0, 0.72, 0.14);
-diver.add(mask);
-const lens = new THREE.Mesh(
-  new THREE.BoxGeometry(0.22, 0.06, 0.04),
-  new THREE.MeshStandardMaterial({
-    color: 0x7ad7ff,
-    roughness: 0.15,
-    metalness: 0.6,
-    transparent: true,
-    opacity: 0.55,
-  })
-);
-lens.position.set(0, 0.72, 0.2);
-diver.add(lens);
-
-const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.35, 4, 8), suit);
-leftArm.position.set(-0.38, 0.25, 0.05);
-leftArm.rotation.z = 0.35;
-diver.add(leftArm);
-const rightArm = leftArm.clone();
-rightArm.position.x = 0.38;
-rightArm.rotation.z = -0.35;
-diver.add(rightArm);
-
-const leftLeg = new THREE.Group();
-leftLeg.position.set(-0.12, -0.35, 0);
-const leftThigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.35, 4, 8), suit);
-leftThigh.position.y = -0.2;
-leftLeg.add(leftThigh);
-const leftFin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.55), finMat);
-leftFin.position.set(0, -0.52, 0.18);
-leftFin.rotation.x = -0.15;
-leftLeg.add(leftFin);
-diver.add(leftLeg);
-const rightLeg = leftLeg.clone();
-rightLeg.position.x = 0.12;
-diver.add(rightLeg);
-
-const belt = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 8, 20), accent);
-belt.rotation.x = Math.PI / 2;
-belt.position.y = -0.05;
-diver.add(belt);
-
-diver.position.set(0, -1.2, 0);
 
 // Camera helpers (OTS — framing math lives in src/core/camera.js)
 const camPos = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 const lookSmooth = new THREE.Vector3();
 const tmp = new THREE.Vector3();
+const kickAccel = new THREE.Vector3();
 const forward = new THREE.Vector3();
 let lookReady = false;
 
@@ -275,6 +226,7 @@ function resetDive() {
   state.maxDepth = 1.2;
   state.velocity.set(0, -0.5, 0);
   state.kickPhase = 0;
+  state.lastKickCrest = -1;
   state.yaw = 0;
   state.pitch = 0.4;
   lookReady = false;
@@ -325,29 +277,16 @@ function updateHud() {
 }
 
 function applyDiverOrientation() {
-  // Local +Y is "up the body"; swim forward is local -Y when pitched... 
-  // We use yaw (Y) and pitch (X) so local +Z is nose? Simpler: diver faces -Z as forward.
-  diver.rotation.order = "YXZ";
-  diver.rotation.y = state.yaw;
-  diver.rotation.x = state.pitch;
-  diver.rotation.z = Math.sin(state.kickPhase * 0.5) * input.thrust * 0.06;
+  orientDiver(diver, state, input.thrust);
 }
 
 function getForward(out) {
-  // Facing along -Z in local space after YXZ rotation
   out.set(0, 0, -1).applyQuaternion(diver.quaternion);
   return out;
 }
 
 function updateDiverAnim(dt) {
-  const kick = input.thrust > 0.08 ? 1 : 0;
-  state.kickPhase += dt * (2.4 + kick * 5.2);
-  const amp = 0.08 + kick * 0.6;
-  const swing = Math.sin(state.kickPhase) * amp;
-  leftLeg.rotation.x = swing;
-  rightLeg.rotation.x = -swing * 0.85;
-  leftArm.rotation.x = -swing * 0.2;
-  rightArm.rotation.x = swing * 0.2;
+  updateDolphinKick(diverJoints, state, input.thrust, dt);
 }
 
 function updateCamera(dt) {
@@ -379,15 +318,36 @@ function updatePhysics(dt) {
   state.maxDepth = Math.max(state.maxDepth, depth);
 
   getForward(forward);
+
+  // Speed authority = character only (conflict-triage): kick thrust + softCapSpeed.
+  // Core integrateVelocity keeps buoyancy / freefall / drag; thrust:0 so hot
+  // THRUST_FORCE=14 / MAX_SPEED=12 in src/core are not the monofin path.
+  kickAccel.set(0, 0, 0);
+  applyKickThrust({
+    state,
+    thrust: input.thrust,
+    forward,
+    accel: kickAccel,
+    freefallScale: freefallBlend(depth),
+  });
+  state.velocity.addScaledVector(kickAccel, dt);
+
   integrateVelocity({
     velocity: state.velocity,
     forward,
-    thrust: input.thrust,
+    thrust: 0,
     depth,
     pitch: state.pitch,
     dt,
     tmp,
   });
+
+  // game-tuning.md: cruise ~1.2, MAX_SPEED 2.2 — single soft-cap (not also retuning core)
+  const rawSpeed = state.velocity.length();
+  const capped = softCapSpeed(rawSpeed);
+  if (rawSpeed > capped && rawSpeed > 1e-6) {
+    state.velocity.multiplyScalar(capped / rawSpeed);
+  }
 
   diver.position.addScaledVector(state.velocity, dt);
   clampVerticalBounds(diver.position, state.velocity);
@@ -435,8 +395,7 @@ function frame() {
     state.pitch = 0.25 + Math.sin(state.time * 0.7) * 0.05;
     state.yaw = Math.sin(state.time * 0.25) * 0.35;
     applyDiverOrientation();
-    leftLeg.rotation.x = Math.sin(state.time * 1.4) * 0.08;
-    rightLeg.rotation.x = -Math.sin(state.time * 1.4) * 0.08;
+    updateIdleFlutter(diverJoints, state.time);
   }
 
   const depthNow = Math.max(0, -diver.position.y);
