@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createKelpForest } from "./flora.js";
 import { createProceduralCaustics, createWaterSurface } from "./water-surface.js";
 
 /**
@@ -276,50 +277,8 @@ export function createWorld(opts) {
     seabed.add(blob);
   }
 
-  const kelpGroup = new THREE.Group();
-  scene.add(kelpGroup);
-  // Brighter silhouette greens so flora reads through fog (Abyss Horizon)
-  const kelpMats = [
-    new THREE.MeshStandardMaterial({ color: 0x2a8a62, roughness: 0.7, metalness: 0.04, flatShading: true }),
-    new THREE.MeshStandardMaterial({ color: 0x1c6a50, roughness: 0.76, metalness: 0.04, flatShading: true }),
-    new THREE.MeshStandardMaterial({ color: 0x124848, roughness: 0.84, metalness: 0.05, flatShading: true }),
-  ];
-  for (let i = 0; i < 42; i++) {
-    const strand = new THREE.Group();
-    const ang = Math.random() * Math.PI * 2;
-    const rad = 5 + Math.random() * 18;
-    const band = i % 3;
-    const rootY =
-      band === 0 ? -8 - Math.random() * 10 : band === 1 ? -18 - Math.random() * 16 : -32 - Math.random() * 18;
-    strand.position.set(Math.cos(ang) * rad, rootY, Math.sin(ang) * rad);
-    const mat = kelpMats[band];
-    const segments = 6 + Math.floor(Math.random() * 5);
-    let y = 0;
-    for (let s = 0; s < segments; s++) {
-      const leaf = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.1 + Math.random() * 0.1, 1.8 + Math.random() * 1.2, 3, 6),
-        mat
-      );
-      leaf.position.y = y + 1.0;
-      leaf.rotation.z = (Math.random() - 0.5) * 0.55;
-      leaf.rotation.x = (Math.random() - 0.5) * 0.28;
-      leaf.scale.x = 0.7 + Math.random() * 0.8;
-      strand.add(leaf);
-      if (s % 2 === 0) {
-        const frond = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.55 + Math.random() * 0.5, 1.1 + Math.random() * 0.6),
-          mat
-        );
-        frond.position.set((Math.random() - 0.5) * 0.3, y + 1.2, (Math.random() - 0.5) * 0.2);
-        frond.rotation.y = Math.random() * Math.PI;
-        frond.rotation.z = (Math.random() - 0.5) * 0.4;
-        strand.add(frond);
-      }
-      y += 1.85 + Math.random() * 0.4;
-    }
-    strand.userData = { phase: Math.random() * Math.PI * 2, sway: 0.35 + Math.random() * 0.55 };
-    kelpGroup.add(strand);
-  }
+  // Solid 3D kelp / algae (flora.js) — no plane-sprite fronds
+  const { kelpGroup } = createKelpForest({ scene });
 
   const fishGroup = new THREE.Group();
   scene.add(fishGroup);

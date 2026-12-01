@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { updateKelpForest } from "./flora.js";
 import { createWorld } from "./world.js";
 import {
   abyssGlowScale,
@@ -220,11 +221,7 @@ export function createAtmosphere(opts) {
       shaft.rotation.z = Math.sin(time * u.sway + u.phase) * (u.mid ? 0.035 : 0.055);
       shaft.position.x += Math.sin(time * 0.12 + u.phase) * dt * 0.05;
     }
-    for (const strand of world.kelpGroup.children) {
-      const u = strand.userData;
-      strand.rotation.z = Math.sin(time * u.sway + u.phase) * 0.16;
-      strand.rotation.x = Math.cos(time * u.sway * 0.7 + u.phase) * 0.1;
-    }
+    updateKelpForest(world.kelpGroup, time, dt, diverPos);
     for (const critter of world.fishGroup.children) {
       const u = critter.userData;
       if (u.kind === "jelly") {
@@ -249,8 +246,6 @@ export function createAtmosphere(opts) {
     world.snowFar.position.x = px * 0.2;
     world.snowFar.position.z = pz * 0.2;
 
-    world.kelpGroup.position.x = THREE.MathUtils.damp(world.kelpGroup.position.x, px * 0.35, 1, dt);
-    world.kelpGroup.position.z = THREE.MathUtils.damp(world.kelpGroup.position.z, pz * 0.35, 1, dt);
     world.seabed.position.x = THREE.MathUtils.damp(world.seabed.position.x, px * 0.2, 0.8, dt);
     world.seabed.position.z = THREE.MathUtils.damp(world.seabed.position.z, pz * 0.2, 0.8, dt);
   }
