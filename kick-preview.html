@@ -75,31 +75,25 @@
         id: "c-side",
         cam: (diver) => {
           const p = diver.position.clone();
-          // 3/4 side — enough +Z to catch blade planform (not pure edge-on stick)
-          return { pos: new THREE.Vector3(p.x + 3.8, p.y + 0.35, p.z + 2.2), look: p.clone().add(new THREE.Vector3(0, -0.05, 0.35)) };
+          // Side with enough +Z that the monofin planform reads (not a paper edge).
+          return { pos: new THREE.Vector3(p.x + 3.9, p.y + 0.35, p.z + 1.9), look: p.clone().add(new THREE.Vector3(0, 0, 0.25)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.08; },
-        // Tip ventral crest with living torso (soft knee — not a 45° hinge).
-        freezePhase: TIP_VENTRAL_PHASE,
+        freezePhase: HIP_S_PHASE,
       },
       {
         id: "c-ots",
         cam: (diver) => {
           const p = diver.position.clone();
-          const mount = diver.getObjectByName("FinMount") || diver.getObjectByName("Monofin");
-          const tip = diver.getObjectByName("MonofinTip");
-          const mountP = mount ? mount.getWorldPosition(new THREE.Vector3()) : p.clone();
-          const tipP = tip ? tip.getWorldPosition(new THREE.Vector3()) : mountP.clone();
-          // 3/4 OTS: enough +X to read shin→proximal edge + distal arc,
-          // not top-down onto the flat blade face.
-          const focus = p.clone().lerp(mountP, 0.55).lerp(tipP, 0.15);
+          // Pull back and frame the whole diver — fin-zoomed OTS read as a blob.
           return {
-            pos: new THREE.Vector3(focus.x + 2.2, focus.y + 1.05, focus.z + 2.4),
-            look: focus,
+            pos: new THREE.Vector3(p.x + 1.6, p.y + 1.35, p.z + 3.4),
+            look: p.clone().add(new THREE.Vector3(0, 0.05, 0.15)),
           };
         },
-        setup(state) { state.yaw = 0; state.pitch = 0.14; },
-        freezePhase: TIP_VENTRAL_PHASE,
+        setup(state) { state.yaw = 0; state.pitch = 0.12; },
+        // Mid hip-S so torso/legs read as a person (tip-whip foreshortens badly).
+        freezePhase: HIP_S_PHASE,
       },
       {
         id: "c-fin",
@@ -167,13 +161,17 @@
       host.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
-      scene.add(new THREE.AmbientLight(0xb8e0ef, 0.7));
-      const key = new THREE.DirectionalLight(0xffffff, 1.15);
+      scene.add(new THREE.AmbientLight(0xb8e0ef, 0.55));
+      const key = new THREE.DirectionalLight(0xffffff, 1.25);
       key.position.set(2, 4, 3);
       scene.add(key);
-      const fill = new THREE.DirectionalLight(0x88ccee, 0.45);
+      const fill = new THREE.DirectionalLight(0x88ccee, 0.55);
       fill.position.set(-3, 1, -2);
       scene.add(fill);
+      // Rim so the human silhouette separates from the teal void.
+      const rim = new THREE.DirectionalLight(0xc8f0ff, 0.55);
+      rim.position.set(-1.5, 2.5, -4);
+      scene.add(rim);
 
       const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
       const floor = new THREE.GridHelper(6, 12, 0x2ec4b6, 0x0e3038);

@@ -76,11 +76,11 @@ export const UNDULATION = Object.freeze({
    * Kept below hipsX; shoulders must still reach the fingertip lock.
    */
   chestX: 0.22,
-  /** Ribcage open/close scale pulse (± fraction of scale). */
-  chestOpen: 0.26,
+  /** Ribcage open/close — keep modest so torso doesn't read as a clown blob. */
+  chestOpen: 0.1,
   /** Shoulder orbit along streamline toward hands (position delta × amp). */
-  shoulderShift: 0.1,
-  hipsX: 0.3,
+  shoulderShift: 0.08,
+  hipsX: 0.24,
   /** Soft knee — freedive dolphin keeps legs nearly together; wave lives in hips→fin. */
   legsX: 0.12,
   /** Pocket locked to shin/legs — do not break tibia→proximal colinearity. */

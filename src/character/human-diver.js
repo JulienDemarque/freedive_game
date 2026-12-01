@@ -135,10 +135,11 @@ function indexNames(root) {
  * @param {THREE.Object3D | null} headBone
  */
 function styleAsFreediver(body, headBone) {
+  // Slightly lighter suit so limbs separate under rim light (not a charcoal blob).
   const suit = new THREE.MeshStandardMaterial({
-    color: 0x1a4a58,
-    roughness: 0.48,
-    metalness: 0.14,
+    color: 0x2a6a78,
+    roughness: 0.58,
+    metalness: 0.06,
   });
   const skin = new THREE.MeshStandardMaterial({
     color: 0xc48a6a,
@@ -150,6 +151,10 @@ function styleAsFreediver(body, headBone) {
     if (!obj.isMesh && !obj.isSkinnedMesh) return;
     obj.castShadow = false;
     obj.receiveShadow = false;
+    if (obj.geometry && !obj.geometry.userData?.normalsSmoothed) {
+      obj.geometry.computeVertexNormals();
+      obj.geometry.userData.normalsSmoothed = true;
+    }
     obj.material = suit;
     obj.frustumCulled = true;
   });
@@ -353,16 +358,17 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   // Ribcage open/close must NOT scale spine002 (arms hang off it → fingertip bounce)
   // and must NOT add a sphere volume (top cam read it as a clown waist ring).
   // Pulse a flat chest plate hugging the sternum instead.
+  // Thin sternum plate only — a thick box read as a torso blob under OTS.
   const chestVolume = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.16, 0.06),
+    new THREE.BoxGeometry(0.16, 0.12, 0.035),
     new THREE.MeshStandardMaterial({
       color: 0x1a4a58,
-      roughness: 0.48,
-      metalness: 0.14,
+      roughness: 0.52,
+      metalness: 0.1,
     })
   );
   chestVolume.name = "ChestVolume";
-  chestVolume.position.set(0, 0.06, 0.08);
+  chestVolume.position.set(0, 0.05, 0.07);
   const chestVolumeBase = { x: 1, y: 1, z: 1 };
   chestBone.add(chestVolume);
   const chestScale = {
@@ -387,8 +393,8 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     },
   };
 
-  // Mild fill only — heavy X/Z scale made shoulders/hips read as clown blobs.
-  model.scale.set(1.04, 1.0, 1.03);
+  // Keep near-bind proportions — inflate X/Z made the OTS silhouette a blob.
+  model.scale.set(1.0, 1.0, 1.0);
 
   // Must update matrices after facingFix + scale before aiming arms / feet / fin.
   facingFix.updateMatrixWorld(true);
@@ -409,9 +415,12 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   if (shinL && shinR) {
     posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
   }
-  // Collapse foot/toe/heel bones hard — Rigify heel02.* left twin blobs that
-  // read as ankle hinges even after foot/toe scale (skinned weights follow).
-  for (const b of [footL, footR, toeL, toeR, heelL, heelR]) {
+  // Soft-collapse foot/toe/heel — zero-scale sucked calf skin into a mermaid
+  // tube; keep a little volume so side/OTS still read as ankles in a pocket.
+  for (const b of [footL, footR, toeL, toeR]) {
+    if (b) b.scale.set(0.35, 0.2, 0.35);
+  }
+  for (const b of [heelL, heelR]) {
     if (b) b.scale.set(0.001, 0.001, 0.001);
   }
 
@@ -540,8 +549,11 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     if (shinL && shinR) {
       posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
     }
-    // Re-assert collapse — pose updates must not revive heel02 twin blobs.
-    for (const b of [footL, footR, toeL, toeR, heelL, heelR]) {
+    // Re-assert soft foot scale + hard heel02 collapse (no twin ankle blobs).
+    for (const b of [footL, footR, toeL, toeR]) {
+      if (b) b.scale.set(0.35, 0.2, 0.35);
+    }
+    for (const b of [heelL, heelR]) {
       if (b) b.scale.set(0.001, 0.001, 0.001);
     }
   }
