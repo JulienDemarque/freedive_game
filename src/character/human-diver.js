@@ -135,10 +135,11 @@ function indexNames(root) {
  * @param {THREE.Object3D | null} headBone
  */
 function styleAsFreediver(body, headBone) {
+  // Slightly lighter suit so limbs separate under rim light (not a charcoal blob).
   const suit = new THREE.MeshStandardMaterial({
-    color: 0x1a4a58,
-    roughness: 0.48,
-    metalness: 0.14,
+    color: 0x2a6a78,
+    roughness: 0.58,
+    metalness: 0.06,
   });
   const skin = new THREE.MeshStandardMaterial({
     color: 0xc48a6a,
@@ -150,6 +151,10 @@ function styleAsFreediver(body, headBone) {
     if (!obj.isMesh && !obj.isSkinnedMesh) return;
     obj.castShadow = false;
     obj.receiveShadow = false;
+    if (obj.geometry && !obj.geometry.userData?.normalsSmoothed) {
+      obj.geometry.computeVertexNormals();
+      obj.geometry.userData.normalsSmoothed = true;
+    }
     obj.material = suit;
     obj.frustumCulled = true;
   });
@@ -210,8 +215,8 @@ function poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR) 
   if (along.lengthSq() < 1e-8) along.set(0, 1, 0);
   else along.normalize();
 
-  // Target past the crown so hands stack on the swim-axis centerline.
-  const target = headPos.clone().addScaledVector(along, 0.85);
+  // Target well past the crown so elbows don't droop under the head line.
+  const target = headPos.clone().addScaledVector(along, 1.05);
   aimBonePlusY(armL, target);
   aimBonePlusY(armR, target);
   if (forearmL) aimBonePlusY(forearmL, target);
@@ -342,42 +347,30 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   const footR = byName.get(BONE_MAP.rightFoot);
   const toeL = byName.get(BONE_MAP.leftToe);
   const toeR = byName.get(BONE_MAP.rightToe);
+  const heelL = byName.get(BONE_MAP.leftHeel);
+  const heelR = byName.get(BONE_MAP.rightHeel);
   const headBone = byName.get(BONE_MAP.head) ?? byName.get(BONE_MAP.neck);
 
   styleAsFreediver(model, headBone);
 
-  if (hipsBone) {
-    const accent = new THREE.MeshStandardMaterial({
-      color: 0x2ec4b6,
-      roughness: 0.4,
-      metalness: 0.22,
-    });
-    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.018, 8, 20), accent);
-    belt.rotation.x = Math.PI / 2;
-    belt.position.y = 0.02;
-    hipsBone.add(belt);
-  }
+  // No waist torus — top/OTS cams read it as a clown midriff bulge.
 
-  // Ribcage open/close must NOT scale spine002 — shoulders/arms are descendants
-  // and bone scale made fingertips bounce. Pulse a local volume mesh instead.
+  // Ribcage open/close must NOT scale spine002 (arms hang off it → fingertip bounce)
+  // and must NOT add a sphere volume (top cam read it as a clown waist ring).
+  // Pulse a flat chest plate hugging the sternum instead.
+  // Thin sternum plate only — a thick box read as a torso blob under OTS.
   const chestVolume = new THREE.Mesh(
-    new THREE.SphereGeometry(0.17, 14, 12),
+    new THREE.BoxGeometry(0.16, 0.12, 0.035),
     new THREE.MeshStandardMaterial({
       color: 0x1a4a58,
-      roughness: 0.48,
-      metalness: 0.14,
+      roughness: 0.52,
+      metalness: 0.1,
     })
   );
   chestVolume.name = "ChestVolume";
-  chestVolume.position.set(0, 0.04, 0.03);
-  chestVolume.scale.set(1.25, 0.72, 0.9);
-  const chestVolumeBase = {
-    x: chestVolume.scale.x,
-    y: chestVolume.scale.y,
-    z: chestVolume.scale.z,
-  };
+  chestVolume.position.set(0, 0.05, 0.07);
+  const chestVolumeBase = { x: 1, y: 1, z: 1 };
   chestBone.add(chestVolume);
-  // Proxy scale so applyChestOpen's ±open writes relative to the rest ellipsoid.
   const chestScale = {
     set x(v) {
       chestVolume.scale.x = chestVolumeBase.x * v;
@@ -392,6 +385,7 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
       return chestVolume.scale.y / chestVolumeBase.y;
     },
     set z(v) {
+      // Open/close mainly expands depth (inhale) — keep X quieter for silhouette.
       chestVolume.scale.z = chestVolumeBase.z * v;
     },
     get z() {
@@ -399,8 +393,8 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     },
   };
 
-  // Slight lateral fill — the CC0 base is very lean at 1.8k tris
-  model.scale.set(1.12, 1.0, 1.08);
+  // Keep near-bind proportions — inflate X/Z made the OTS silhouette a blob.
+  model.scale.set(1.0, 1.0, 1.0);
 
   // Must update matrices after facingFix + scale before aiming arms / feet / fin.
   facingFix.updateMatrixWorld(true);
@@ -421,16 +415,26 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   if (shinL && shinR) {
     posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
   }
-  // Collapse foot/toe bones hard — residual ankle mesh reads as a hinge
-  // against the shin-line fairing (skinned weights still follow bone scale).
+  // Soft-collapse foot/toe/heel — zero-scale sucked calf skin into a mermaid
+  // tube; keep a little volume so side/OTS still read as ankles in a pocket.
   for (const b of [footL, footR, toeL, toeR]) {
+    if (b) b.scale.set(0.35, 0.2, 0.35);
+  }
+  for (const b of [heelL, heelR]) {
     if (b) b.scale.set(0.001, 0.001, 0.001);
   }
 
   // Monofin on shinR (near +X cameras): exact local π flip so monofin −Y
   // continues shin +Y. Zero world-basis residual. Kick drives both thighs;
   // wide proximal plank covers both ankles so the far leg can't fake a hinge.
-  const { monofin, mid, tip } = createMonofinAssembly();
+  const {
+    monofin,
+    mid,
+    tip,
+    finChain,
+    finGeometry,
+    morphFin,
+  } = createMonofinAssembly();
   const finMount = new THREE.Group();
   finMount.name = "FinMount";
 
@@ -446,7 +450,8 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     new THREE.Vector3()
   );
   shinMount.worldToLocal(ankleMount);
-  finMount.position.set(0, ankleMount.y, 0);
+  // Seat near the ankle; long calf fairing (CALF) covers residual shin verts.
+  finMount.position.set(0, ankleMount.y - 0.03, 0);
   // Exact tibia lock: monofin −Y = shin +Y, monofin +X = shin +X (width).
   // Rx(π) — no setFromRotationMatrix polar noise.
   finMount.rotation.set(Math.PI, 0, 0);
@@ -544,6 +549,13 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     if (shinL && shinR) {
       posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
     }
+    // Re-assert soft foot scale + hard heel02 collapse (no twin ankle blobs).
+    for (const b of [footL, footR, toeL, toeR]) {
+      if (b) b.scale.set(0.35, 0.2, 0.35);
+    }
+    for (const b of [heelL, heelR]) {
+      if (b) b.scale.set(0.001, 0.001, 0.001);
+    }
   }
 
   return {
@@ -555,6 +567,9 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
       monofin: monofinJoint,
       mid: midJoint,
       tip: tipJoint,
+      finChain,
+      finGeometry,
+      morphFin,
       leftArm,
       rightArm,
       // Ribcage open/close pulses ChestVolume (not spine002 — arms hang off it).

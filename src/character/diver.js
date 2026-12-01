@@ -146,10 +146,7 @@ export function createMonofinDiver() {
   hands.scale.set(1.45, 0.6, 0.75);
   chest.add(hands);
 
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.026, 8, 22), accent);
-  belt.rotation.x = Math.PI / 2;
-  belt.position.y = -0.16;
-  chest.add(belt);
+  // No waist torus (top cam clown-bulge).
 
   // --- Hips / merged legs / monofin ---
   const hips = new THREE.Group();
@@ -175,7 +172,14 @@ export function createMonofinDiver() {
   shin.scale.set(1.02, 1, 0.84);
   legs.add(shin);
 
-  const { monofin, mid, tip } = createMonofinAssembly();
+  const {
+    monofin,
+    mid,
+    tip,
+    finChain,
+    finGeometry,
+    morphFin,
+  } = createMonofinAssembly();
   monofin.position.set(0, -0.78, 0);
   legs.add(monofin);
 
@@ -194,6 +198,9 @@ export function createMonofinDiver() {
       monofin,
       mid,
       tip,
+      finChain,
+      finGeometry,
+      morphFin,
       leftArm,
       rightArm,
       shoulderBaseL,

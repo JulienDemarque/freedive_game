@@ -47,6 +47,7 @@
       applyDiverOrientation,
       applyChestOpen,
       applyShoulderShift,
+      applyFinCurve,
       updateDolphinKick,
       CHEST_LAG,
       HIPS_LAG,
@@ -60,43 +61,39 @@
     status.textContent = `source=${created.source} · fingertip-anchor undulation`;
     document.body.dataset.ready = "1";
 
-    // TIP_CURVE: tipOsc≈0 so long proximal stays locked to shin; static
+    // TIP_CURVE: tipOsc≈0 so proximal stays locked to shin; static
     // pre-curve on the distal stack still shows tip flex. TIP_VENTRAL adds whip.
+    // HIP_S: hip crest (chest opposite) — side silhouette must show living torso.
     const TIP_VENTRAL_PHASE = TIP_LAG + Math.PI * 1.5;
     const TIP_DORSAL_PHASE = TIP_LAG + Math.PI * 0.5;
     const TIP_CURVE_PHASE = TIP_LAG + Math.PI; // sin(tip)=0; pre-curve reads cleanly
     const TIP_WHIP_PHASE = TIP_LAG + Math.PI * 1.2; // partial whip + pre-curve
+    const HIP_S_PHASE = HIPS_LAG + Math.PI * 0.5;
 
     const views = [
       {
         id: "c-side",
         cam: (diver) => {
           const p = diver.position.clone();
-          // 3/4 side — enough +Z to catch blade planform (not pure edge-on stick)
-          return { pos: new THREE.Vector3(p.x + 3.8, p.y + 0.35, p.z + 2.2), look: p.clone().add(new THREE.Vector3(0, -0.05, 0.35)) };
+          // Side with enough +Z that the monofin planform reads (not a paper edge).
+          return { pos: new THREE.Vector3(p.x + 3.9, p.y + 0.35, p.z + 1.9), look: p.clone().add(new THREE.Vector3(0, 0, 0.25)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.08; },
-        // Max tip whip so side silhouette shows distal arc clearly.
-        freezePhase: TIP_VENTRAL_PHASE,
+        freezePhase: HIP_S_PHASE,
       },
       {
         id: "c-ots",
         cam: (diver) => {
           const p = diver.position.clone();
-          const mount = diver.getObjectByName("FinMount") || diver.getObjectByName("Monofin");
-          const tip = diver.getObjectByName("MonofinTip");
-          const mountP = mount ? mount.getWorldPosition(new THREE.Vector3()) : p.clone();
-          const tipP = tip ? tip.getWorldPosition(new THREE.Vector3()) : mountP.clone();
-          // 3/4 OTS: enough +X to read shin→proximal edge + distal arc,
-          // not top-down onto the flat blade face.
-          const focus = p.clone().lerp(mountP, 0.55).lerp(tipP, 0.15);
+          // Pull back and frame the whole diver — fin-zoomed OTS read as a blob.
           return {
-            pos: new THREE.Vector3(focus.x + 2.2, focus.y + 1.05, focus.z + 2.4),
-            look: focus,
+            pos: new THREE.Vector3(p.x + 1.6, p.y + 1.35, p.z + 3.4),
+            look: p.clone().add(new THREE.Vector3(0, 0.05, 0.15)),
           };
         },
-        setup(state) { state.yaw = 0; state.pitch = 0.14; },
-        freezePhase: TIP_VENTRAL_PHASE,
+        setup(state) { state.yaw = 0; state.pitch = 0.12; },
+        // Mid hip-S so torso/legs read as a person (tip-whip foreshortens badly).
+        freezePhase: HIP_S_PHASE,
       },
       {
         id: "c-fin",
@@ -115,7 +112,7 @@
           };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.04; },
-        freezePhase: TIP_CURVE_PHASE,
+        freezePhase: TIP_VENTRAL_PHASE,
       },
       {
         id: "c-top",
@@ -150,7 +147,8 @@
           };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.06; },
-        freezePhase: TIP_CURVE_PHASE,
+        // Tip ventral so crest close-up shows distal whip (not mid-phase flat).
+        freezePhase: TIP_VENTRAL_PHASE,
       },
     ];
 
@@ -163,13 +161,17 @@
       host.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
-      scene.add(new THREE.AmbientLight(0xb8e0ef, 0.7));
-      const key = new THREE.DirectionalLight(0xffffff, 1.15);
+      scene.add(new THREE.AmbientLight(0xb8e0ef, 0.55));
+      const key = new THREE.DirectionalLight(0xffffff, 1.25);
       key.position.set(2, 4, 3);
       scene.add(key);
-      const fill = new THREE.DirectionalLight(0x88ccee, 0.45);
+      const fill = new THREE.DirectionalLight(0x88ccee, 0.55);
       fill.position.set(-3, 1, -2);
       scene.add(fill);
+      // Rim so the human silhouette separates from the teal void.
+      const rim = new THREE.DirectionalLight(0xc8f0ff, 0.55);
+      rim.position.set(-1.5, 2.5, -4);
+      scene.add(rim);
 
       const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
       const floor = new THREE.GridHelper(6, 12, 0x2ec4b6, 0x0e3038);
@@ -212,8 +214,7 @@
       joints.hips.rotation.x = s.hipsX;
       joints.legs.rotation.x = s.legsX;
       joints.monofin.rotation.x = s.monofinX;
-      if (joints.mid) joints.mid.rotation.x = s.midX;
-      joints.tip.rotation.x = s.tipX;
+      applyFinCurve(joints, s.midX, s.tipX);
       applyShoulderShift(joints, s.shoulderShift);
       if (typeof joints.anchorFingertips === "function") {
         joints.anchorFingertips();
@@ -250,6 +251,7 @@
     window.__kickPreview = {
       cells,
       diver,
+      joints,
       ready: true,
       poseCell(id) {
         const c = cells.find((x) => x.id === id);

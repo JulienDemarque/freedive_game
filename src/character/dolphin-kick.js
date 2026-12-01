@@ -5,6 +5,9 @@ import {
   resolveKickThrust,
   undulationSample,
 } from "./kick-math.js";
+import { applyFinCurve } from "./monofin-mesh.js";
+
+export { applyFinCurve } from "./monofin-mesh.js";
 
 export {
   THRUST_FORCE,
@@ -105,10 +108,9 @@ export function updateDolphinKick(joints, state, thrust, dt) {
   applyChestOpen(joints, s.chestOpen);
   joints.hips.rotation.x = s.hipsX;
   joints.legs.rotation.x = s.legsX;
-  // Pocket locked to tibia (monofinX ≈ 0); mid+tip curve the distal blade
+  // Pocket locked to tibia (monofinX ≈ 0); distributed distal whip (no single kink).
   joints.monofin.rotation.x = s.monofinX;
-  if (joints.mid) joints.mid.rotation.x = s.midX;
-  joints.tip.rotation.x = s.tipX;
+  applyFinCurve(joints, s.midX, s.tipX);
 
   // Shoulders orbit first; human GLB then re-aims hands at a fixed swim-space anchor.
   applyShoulderShift(joints, s.shoulderShift);
@@ -133,8 +135,7 @@ export function updateIdleFlutter(joints, time) {
   joints.hips.rotation.x = -idle * 0.38; // opposite sign → idle S hint
   joints.legs.rotation.x = idle * 0.72;
   joints.monofin.rotation.x = 0;
-  if (joints.mid) joints.mid.rotation.x = idle * 0.45;
-  if (joints.tip) joints.tip.rotation.x = idle * 0.85;
+  applyFinCurve(joints, idle * 0.45, idle * 0.85);
   applyShoulderShift(joints, idle * 0.05);
   if (typeof joints.anchorFingertips === "function") {
     joints.anchorFingertips();

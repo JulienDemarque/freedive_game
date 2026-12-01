@@ -71,29 +71,32 @@ export const BURST_SPEED = 1.8;
  * - curvature lives in tipOsc (distal blade), tipOsc >> legsX
  */
 export const UNDULATION = Object.freeze({
-  /** Kept modest so shoulders stay inside arm-reach of the fingertip lock. */
-  chestX: 0.11,
-  /** Ribcage open/close scale pulse (± fraction of scale). */
-  chestOpen: 0.18,
+  /**
+   * Chest pitch — visible open S vs hips (reject frozen torso).
+   * Kept below hipsX; shoulders must still reach the fingertip lock.
+   */
+  chestX: 0.22,
+  /** Ribcage open/close — keep modest so torso doesn't read as a clown blob. */
+  chestOpen: 0.1,
   /** Shoulder orbit along streamline toward hands (position delta × amp). */
   shoulderShift: 0.08,
-  hipsX: 0.38,
-  /** Quieter knee so shin→fin colinearity isn’t masked by thigh bend. */
-  legsX: 0.48,
+  hipsX: 0.24,
+  /** Soft knee — freedive dolphin keeps legs nearly together; wave lives in hips→fin. */
+  legsX: 0.12,
   /** Pocket locked to shin/legs — do not break tibia→proximal colinearity. */
   monofinX: 0,
-  /** No static tip bias — feet already plantarflex; distal flex is pure wave. */
-  tipBase: 0,
-  /** Outer tip-edge lag (on top of static pre-curve). */
-  midOsc: 0.55,
+  /** Rest foil pre-curve so the blade never reads as a flat plate mid-phase. */
+  tipBase: 0.05,
+  /** Mid-blade lag (on top of static pre-curve) — feeds the distal whip. */
+  midOsc: 0.36,
   /**
-   * Distal stack whip — stronger curve past the tibia-locked proximal.
-   * Keep below ~1.1 so the blade doesn't flip face-on at crest.
+   * Distal stack whip — tip curves after the locked proximal rubber.
+   * Keep below ~0.75 so side cams don't read pocket→tip as a 90° hinge.
    */
-  tipOsc: 1.05,
+  tipOsc: 0.65,
   /** Procedural fallback: armX ≈ −chestX·armCounter + shoulderShift·armFromShoulder */
   armCounter: 1.0,
-  armFromShoulder: 1.2,
+  armFromShoulder: 1.15,
   armZBase: 0.004,
   armZOsc: 0.004,
 });
@@ -240,9 +243,9 @@ export function undulationSample(phase, amp) {
     hipsX: Math.sin(phase - HIPS_LAG) * amp * u.hipsX,
     legsX: Math.sin(phase - LEGS_LAG) * amp * u.legsX,
     monofinX: Math.sin(phase - MONOFIN_CREST_LAG) * amp * u.monofinX,
-    // Two distal hinges lag the pocket so the blade curves past the tibia line.
+    // Distal-only flex — never bake tipBase into mid (that V-hinged the ankle).
     midX: Math.sin(phase - TIP_LAG + 0.28) * amp * u.midOsc,
-    tipX: Math.sin(phase - TIP_LAG) * amp * u.tipOsc,
+    tipX: Math.sin(phase - TIP_LAG) * amp * u.tipOsc + u.tipBase,
     // Counter chest so hands stay on swim axis; shoulder orbit changes arm↔body angle.
     armX: -chestX * u.armCounter + shoulderShift * u.armFromShoulder,
     armZ: u.armZBase + chestWave * amp * u.armZOsc,
