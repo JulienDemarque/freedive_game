@@ -1,13 +1,24 @@
 # Depth — Freedive prototype
 
-Phone-first freedive slice with Laya-like steer + thrust. Aim with the left stick, thrust with the right pad. Breath drains underwater; surface to recover.
+Phone-first freedive game: Laya-like steer + thrust, Slice 2 physiology, Slice 3 atmosphere modules.
 
-**Live:** https://depth-dive.apps.grok.bot
+**Phone deploy:** Vercel (static from repo root / `main`). Do **not** use Cursor `publish-app`.
+
+## Layout
+
+| Path | Owner |
+| --- | --- |
+| `src/atmosphere/` | Slice 3 (FG-5) — fog/light/seabed/kelp/snow/audio |
+| `src/character/` | Monofin (FG-11) — mesh + dolphin kick |
+| `game.js` | Thin bootstrap / wiring |
+| `tests/` | Pure helper unit tests (vitest) |
+
+See `OWNERSHIP.md`.
 
 ## Play
 
 ```bash
-python3 -m http.server 8765 --bind 127.0.0.1
+npm run serve
 ```
 
 Open `http://127.0.0.1:8765/`.
@@ -19,9 +30,18 @@ Open `http://127.0.0.1:8765/`.
 | Phone | Left stick | Right pad (drag up) |
 | Desktop | WASD / arrows | Space or Shift |
 
-Release thrust to glide. Empty O₂ → blackout.
+Release thrust to glide. Empty O₂ → blackout. Optional soft audio bed (mute toggle).
+
+## Test
+
+```bash
+npm ci
+npm test
+```
 
 ## Slices
 
 - **v0 / Slice 1:** vertical hold-kick, fog/light feel
-- **Slice 1b:** steer + thrust, seabed/kelp/fish presence, stronger shafts
+- **Slice 1b:** steer + thrust, seabed/kelp presence
+- **Slice 2:** O₂ + CO₂ + MDR + free-fall buoyancy
+- **Slice 3:** modular atmosphere — depth identity at 5 / 25 / 50 m

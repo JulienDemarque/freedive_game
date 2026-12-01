@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createAtmosphere, createAudioBed } from "./src/atmosphere/index.js";
 
 // --- DOM ---
 const canvas = document.getElementById("c");
@@ -71,292 +72,26 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: "high-performance",
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setClearColor(0x6eb8bc, 1);
+renderer.setClearColor(0x7ecfd4, 1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x6eb8bc, 0.024);
-
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 260);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 280);
 camera.position.set(0, 2.4, 5.2);
 
-const hemi = new THREE.HemisphereLight(0xb8f0ea, 0x041820, 0.9);
-scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xe8fff8, 1.25);
-sun.position.set(10, 48, 8);
-scene.add(sun);
-const deepFill = new THREE.AmbientLight(0x061018, 0.18);
-scene.add(deepFill);
-const shaftLight = new THREE.PointLight(0xc8fff4, 1.5, 60, 1.5);
-shaftLight.position.set(0, 3, 4);
-scene.add(shaftLight);
-
-// ========== WORLD ==========
-function makeGradientTexture() {
-  const c = document.createElement("canvas");
-  c.width = 4;
-  c.height = 256;
-  const g = c.getContext("2d");
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "#c8f7f0");
-  grad.addColorStop(0.06, "#6ecfd0");
-  grad.addColorStop(0.18, "#2a9aaa");
-  grad.addColorStop(0.38, "#145870");
-  grad.addColorStop(0.58, "#0a3048");
-  grad.addColorStop(0.78, "#051828");
-  grad.addColorStop(1, "#010308");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 4, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-const waterGroup = new THREE.Group();
-scene.add(waterGroup);
-
-const column = new THREE.Mesh(
-  new THREE.CylinderGeometry(32, 40, 130, 56, 1, true),
-  new THREE.MeshBasicMaterial({
-    map: makeGradientTexture(),
-    side: THREE.BackSide,
-    fog: false,
-  })
-);
-column.position.y = -62;
-waterGroup.add(column);
-
-const surface = new THREE.Mesh(
-  new THREE.CircleGeometry(48, 64),
-  new THREE.MeshBasicMaterial({
-    color: 0xc8fff8,
-    transparent: true,
-    opacity: 0.42,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  })
-);
-surface.rotation.x = -Math.PI / 2;
-surface.position.y = SURFACE_Y + 0.04;
-scene.add(surface);
-
-// Caustic plane (animated texture)
-function makeCausticTexture() {
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext("2d");
-  g.fillStyle = "#000";
-  g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 40; i++) {
-    g.fillStyle = `rgba(200,255,245,${0.04 + Math.random() * 0.08})`;
-    g.beginPath();
-    g.ellipse(
-      Math.random() * 128,
-      Math.random() * 128,
-      4 + Math.random() * 14,
-      2 + Math.random() * 6,
-      Math.random() * Math.PI,
-      0,
-      Math.PI * 2
-    );
-    g.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-const causticTex = makeCausticTexture();
-const causticPlane = new THREE.Mesh(
-  new THREE.PlaneGeometry(60, 60),
-  new THREE.MeshBasicMaterial({
-    map: causticTex,
-    transparent: true,
-    opacity: 0.22,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  })
-);
-causticPlane.rotation.x = -Math.PI / 2;
-causticPlane.position.y = -0.6;
-scene.add(causticPlane);
-
-// Soft caustic discs
-const causticGroup = new THREE.Group();
-scene.add(causticGroup);
-for (let i = 0; i < 16; i++) {
-  const r = 1.0 + Math.random() * 2.6;
-  const disc = new THREE.Mesh(
-    new THREE.CircleGeometry(r, 20),
-    new THREE.MeshBasicMaterial({
-      color: 0xd7fff8,
-      transparent: true,
-      opacity: 0.05 + Math.random() * 0.06,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-  );
-  disc.rotation.x = -Math.PI / 2;
-  disc.position.set((Math.random() - 0.5) * 22, -0.4 - Math.random() * 12, (Math.random() - 0.5) * 22);
-  disc.userData = {
-    baseY: disc.position.y,
-    baseOpacity: disc.material.opacity,
-    speed: 0.18 + Math.random() * 0.4,
-    phase: Math.random() * Math.PI * 2,
-  };
-  causticGroup.add(disc);
-}
-
-// God-ray shafts
-const shaftGroup = new THREE.Group();
-scene.add(shaftGroup);
-for (let i = 0; i < 9; i++) {
-  const h = 12 + Math.random() * 18;
-  const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.12, 1.4 + Math.random(), h, 8, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: 0xe8fff8,
-      transparent: true,
-      opacity: 0.04 + Math.random() * 0.035,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    })
-  );
-  shaft.position.set((Math.random() - 0.5) * 16, -h * 0.42, (Math.random() - 0.5) * 16);
-  shaft.userData = {
-    baseOpacity: shaft.material.opacity,
-    sway: 0.06 + Math.random() * 0.1,
-    phase: Math.random() * Math.PI * 2,
-  };
-  shaftGroup.add(shaft);
-}
-
-// Seabed relief
-const seabed = new THREE.Group();
-scene.add(seabed);
-const bedMat = new THREE.MeshStandardMaterial({
-  color: 0x0c2430,
-  roughness: 0.95,
-  metalness: 0.05,
-  flatShading: true,
+// Slice 3: atmosphere/world modules (see OWNERSHIP.md). Monofin owns diver below.
+const atmosphere = createAtmosphere({
+  scene,
+  renderer,
+  surfaceY: SURFACE_Y,
+  maxVisualDepth: MAX_VISUAL_DEPTH,
 });
-// Mid-column ledges + deep rocks (readable during a normal dive, not only at 80 m)
-for (let i = 0; i < 36; i++) {
-  const rock = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(0.9 + Math.random() * 2.4, 0),
-    bedMat
-  );
-  const ang = Math.random() * Math.PI * 2;
-  const rad = 8 + Math.random() * 20;
-  const y = -12 - Math.random() * 55; // spread through the water column
-  rock.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
-  rock.rotation.set(Math.random(), Math.random(), Math.random());
-  rock.scale.set(1 + Math.random(), 0.45 + Math.random() * 0.9, 1 + Math.random());
-  seabed.add(rock);
-}
-const floor = new THREE.Mesh(
-  new THREE.CircleGeometry(52, 48),
-  new THREE.MeshStandardMaterial({ color: 0x050e14, roughness: 1, metalness: 0 })
-);
-floor.rotation.x = -Math.PI / 2;
-floor.position.y = -92;
-seabed.add(floor);
+const audioBed = createAudioBed();
+audioBed.bindMuteButton();
 
-// Kelp strands
-const kelpGroup = new THREE.Group();
-scene.add(kelpGroup);
-const kelpMat = new THREE.MeshStandardMaterial({
-  color: 0x1a5a48,
-  roughness: 0.7,
-  metalness: 0.05,
-  flatShading: true,
-});
-for (let i = 0; i < 26; i++) {
-  const strand = new THREE.Group();
-  const ang = Math.random() * Math.PI * 2;
-  const rad = 7 + Math.random() * 16;
-  // Root depths ~12–45 m so kelp shows mid-dive
-  strand.position.set(Math.cos(ang) * rad, -12 - Math.random() * 33, Math.sin(ang) * rad);
-  const segments = 5 + Math.floor(Math.random() * 4);
-  let y = 0;
-  for (let s = 0; s < segments; s++) {
-    const leaf = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.12 + Math.random() * 0.08, 2.2 + Math.random(), 3, 6),
-      kelpMat
-    );
-    leaf.position.y = y + 1.2;
-    leaf.rotation.z = (Math.random() - 0.5) * 0.4;
-    leaf.rotation.x = (Math.random() - 0.5) * 0.2;
-    strand.add(leaf);
-    y += 2.1;
-  }
-  strand.userData = { phase: Math.random() * Math.PI * 2, sway: 0.3 + Math.random() * 0.5 };
-  kelpGroup.add(strand);
-}
-
-// Soft fish silhouettes
-const fishGroup = new THREE.Group();
-scene.add(fishGroup);
-const fishMat = new THREE.MeshBasicMaterial({
-  color: 0x7ecad8,
-  transparent: true,
-  opacity: 0.28,
-  depthWrite: false,
-});
-for (let i = 0; i < 14; i++) {
-  const fish = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 5), fishMat.clone());
-  fish.rotation.z = -Math.PI / 2;
-  fish.position.set(
-    (Math.random() - 0.5) * 24,
-    -8 - Math.random() * 55,
-    (Math.random() - 0.5) * 24
-  );
-  fish.userData = {
-    speed: 0.6 + Math.random() * 1.4,
-    radius: 4 + Math.random() * 10,
-    phase: Math.random() * Math.PI * 2,
-    baseY: fish.position.y,
-  };
-  fishGroup.add(fish);
-}
-
-// Particles
-const particleCount = 1200;
-const pPos = new Float32Array(particleCount * 3);
-for (let i = 0; i < particleCount; i++) {
-  pPos[i * 3] = (Math.random() - 0.5) * 48;
-  pPos[i * 3 + 1] = -Math.random() * 100;
-  pPos[i * 3 + 2] = (Math.random() - 0.5) * 48;
-}
-const pGeo = new THREE.BufferGeometry();
-pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
-const particles = new THREE.Points(
-  pGeo,
-  new THREE.PointsMaterial({
-    color: 0xd8f6f4,
-    size: 0.07,
-    transparent: true,
-    opacity: 0.5,
-    depthWrite: false,
-  })
-);
-scene.add(particles);
-
-for (let d = 10; d <= 70; d += 10) {
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(11 + d * 0.04, 0.035, 8, 48),
-    new THREE.MeshBasicMaterial({ color: 0x7ecad0, transparent: true, opacity: 0.1 })
-  );
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = -d;
-  scene.add(ring);
-}
-
-// ========== DIVER ==========
+// ========== DIVER ========== (monofin worker owns mesh + kick anim)
 const diver = new THREE.Group();
 scene.add(diver);
 
@@ -606,10 +341,12 @@ function failDive() {
 
 startBtn.addEventListener("click", (e) => {
   e.stopPropagation();
+  audioBed.start();
   resetDive();
 });
 retryBtn.addEventListener("click", (e) => {
   e.stopPropagation();
+  audioBed.start();
   resetDive();
 });
 
@@ -636,51 +373,6 @@ function mdrLevel(depth, diveTime) {
   const depthPart = THREE.MathUtils.smoothstep(depth, 4, 28);
   const timePart = THREE.MathUtils.smoothstep(diveTime, 2, 18);
   return THREE.MathUtils.clamp(depthPart * 0.55 + timePart * 0.45, 0, 1);
-}
-
-function lerpChannel(a, b, t) {
-  return Math.round(THREE.MathUtils.lerp(a, b, t));
-}
-
-function updateAtmosphere(depth) {
-  const t = depthFactor(depth);
-  const r = lerpChannel(0x6e, 0x01, t);
-  const g = lerpChannel(0xb8, 0x06, Math.pow(t, 0.9));
-  const b = lerpChannel(0xbc, 0x10, Math.pow(t, 0.75));
-  const color = (r << 16) | (g << 8) | b;
-  scene.fog.color.setHex(color);
-  renderer.setClearColor(color, 1);
-
-  const fogT = THREE.MathUtils.smoothstep(depth, 2, 55);
-  const abyss = THREE.MathUtils.smoothstep(depth, 50, 85);
-  scene.fog.density = THREE.MathUtils.lerp(0.016, 0.058, fogT) * (1 - abyss * 0.2);
-
-  hemi.intensity = THREE.MathUtils.lerp(1.0, 0.18, t);
-  sun.intensity = THREE.MathUtils.lerp(1.4, 0.08, Math.pow(t, 0.85));
-  // Keep a readable floor of light so the diver never vanishes into pure black
-  deepFill.intensity = THREE.MathUtils.lerp(0.1, 0.55, t);
-  renderer.toneMappingExposure = THREE.MathUtils.lerp(1.08, 0.72, t);
-  shaftLight.intensity = THREE.MathUtils.lerp(1.7, 0, THREE.MathUtils.clamp(depth / 26, 0, 1));
-
-  surface.material.opacity = THREE.MathUtils.lerp(0.45, 0.01, Math.min(1, depth / 20));
-  causticPlane.material.opacity = THREE.MathUtils.lerp(0.25, 0, Math.min(1, depth / 16));
-  causticPlane.visible = depth < 18;
-  particles.material.opacity = THREE.MathUtils.lerp(0.55, 0.12, t);
-
-  const causticFade = THREE.MathUtils.clamp(1 - depth / 16, 0, 1);
-  for (const disc of causticGroup.children) {
-    disc.material.opacity = disc.userData.baseOpacity * causticFade;
-    disc.visible = causticFade > 0.02;
-  }
-  const shaftFade = THREE.MathUtils.clamp(1 - depth / 22, 0, 1);
-  for (const shaft of shaftGroup.children) {
-    shaft.material.opacity = shaft.userData.baseOpacity * shaftFade;
-    shaft.visible = shaftFade > 0.02;
-  }
-
-  for (const fish of fishGroup.children) {
-    fish.material.opacity = THREE.MathUtils.lerp(0.35, 0.08, t);
-  }
 }
 
 function updateHud() {
@@ -850,44 +542,7 @@ function updatePhysics(dt) {
 }
 
 function updateFx(dt) {
-  causticTex.offset.x = (causticTex.offset.x + dt * 0.03) % 1;
-  causticTex.offset.y = (causticTex.offset.y + dt * 0.02) % 1;
-  causticPlane.position.x = diver.position.x * 0.15;
-  causticPlane.position.z = diver.position.z * 0.15;
-
-  for (const disc of causticGroup.children) {
-    const u = disc.userData;
-    disc.position.y = u.baseY + Math.sin(state.time * u.speed + u.phase) * 0.3;
-    disc.rotation.z = state.time * 0.04 + u.phase;
-  }
-  for (const shaft of shaftGroup.children) {
-    const u = shaft.userData;
-    shaft.rotation.z = Math.sin(state.time * u.sway + u.phase) * 0.05;
-  }
-  for (const strand of kelpGroup.children) {
-    const u = strand.userData;
-    strand.rotation.z = Math.sin(state.time * u.sway + u.phase) * 0.12;
-    strand.rotation.x = Math.cos(state.time * u.sway * 0.7 + u.phase) * 0.08;
-  }
-  for (const fish of fishGroup.children) {
-    const u = fish.userData;
-    const a = state.time * u.speed * 0.25 + u.phase;
-    fish.position.x = Math.cos(a) * u.radius;
-    fish.position.z = Math.sin(a) * u.radius;
-    fish.position.y = u.baseY + Math.sin(a * 2) * 0.6;
-    fish.rotation.y = -a + Math.PI / 2;
-  }
-
-  const arr = particles.geometry.attributes.position.array;
-  for (let i = 0; i < particleCount; i++) {
-    arr[i * 3 + 1] += dt * 0.12;
-    if (arr[i * 3 + 1] > 2) arr[i * 3 + 1] = -100;
-  }
-  particles.geometry.attributes.position.needsUpdate = true;
-
-  // Keep world interest near diver horizontally
-  kelpGroup.position.x = THREE.MathUtils.damp(kelpGroup.position.x, diver.position.x * 0.3, 1, dt);
-  kelpGroup.position.z = THREE.MathUtils.damp(kelpGroup.position.z, diver.position.z * 0.3, 1, dt);
+  atmosphere.updateFx(dt, state.time, diver.position);
 }
 
 const clock = new THREE.Clock();
@@ -909,16 +564,18 @@ function frame() {
     rightLeg.rotation.x = -Math.sin(state.time * 1.4) * 0.08;
   }
 
-  updateAtmosphere(Math.max(0, -diver.position.y));
+  const depthNow = Math.max(0, -diver.position.y);
+  atmosphere.update(depthNow, diver.position);
   updateCamera(dt);
   updateFx(dt);
   updateHud();
+  if (audioBed.started) audioBed.update(depthNow);
 
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
-updateAtmosphere(1);
+atmosphere.update(1, diver.position);
 applyDiverOrientation();
 updateCamera(1);
 frame();

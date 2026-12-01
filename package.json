@@ -1,0 +1,13 @@
+{
+  "name": "freedive-game",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "serve": "python3 -m http.server 8765 --bind 127.0.0.1"
+  },
+  "devDependencies": {
+    "vitest": "^3.0.5"
+  }
+}
