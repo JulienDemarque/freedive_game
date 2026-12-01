@@ -82,7 +82,7 @@ export const UNDULATION = Object.freeze({
   shoulderShift: 0.1,
   hipsX: 0.3,
   /** Soft knee — freedive dolphin keeps legs nearly together; wave lives in hips→fin. */
-  legsX: 0.18,
+  legsX: 0.12,
   /** Pocket locked to shin/legs — do not break tibia→proximal colinearity. */
   monofinX: 0,
   /** Rest foil pre-curve so the blade never reads as a flat plate mid-phase. */
@@ -93,7 +93,7 @@ export const UNDULATION = Object.freeze({
    * Distal stack whip — tip curves after the locked proximal rubber.
    * Keep below ~0.75 so side cams don't read pocket→tip as a 90° hinge.
    */
-  tipOsc: 0.72,
+  tipOsc: 0.65,
   /** Procedural fallback: armX ≈ −chestX·armCounter + shoulderShift·armFromShoulder */
   armCounter: 1.0,
   armFromShoulder: 1.15,
