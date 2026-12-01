@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="monofin-dolphin-kick">
+<html lang="en" data-build="slice4-hud-polish">
 <head>
   <meta charset="UTF-8" />
   <meta
@@ -8,9 +8,15 @@
   />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#062a36" />
+  <meta name="theme-color" content="#041c28" />
   <title>Depth — Freedive</title>
-  <meta name="depth-build" content="monofin-dolphin-kick" />
+  <meta name="depth-build" content="slice4-hud-polish" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Figtree:wght@450;600;700&family=Syne:wght@700;800&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
   {
@@ -23,20 +29,24 @@
 <body>
   <div id="app">
     <canvas id="c"></canvas>
+    <div id="kick-flash" aria-hidden="true"></div>
 
     <div id="hud">
       <div id="top-bar">
-        <div id="meters" aria-label="Breath meters">
-          <div class="meter" aria-label="Oxygen">
-            <span class="meter-label">O₂</span>
+        <div id="meters" aria-label="Breath and urge">
+          <div id="breath-meter" class="meter meter-primary" aria-label="Breath">
+            <span class="meter-label">Breath</span>
             <div class="meter-track"><div id="o2-fill" class="meter-fill o2"></div></div>
           </div>
-          <div class="meter" aria-label="Urge to breathe">
-            <span class="meter-label">CO₂</span>
+          <div id="urge-meter" class="meter meter-secondary" aria-label="Urge to breathe">
+            <span class="meter-label">Urge</span>
             <div class="meter-track"><div id="co2-fill" class="meter-fill co2"></div></div>
           </div>
         </div>
         <div id="right-readouts">
+          <div id="depth-readout" aria-label="Depth">
+            <span id="depth-m">0.0</span><span class="unit">m</span>
+          </div>
           <div id="hr-readout" aria-label="Heart rate feel">
             <span id="hr-pulse" class="hr-pulse"></span>
             <span id="hr-bpm">72</span><span class="unit">bpm</span>
@@ -44,24 +54,26 @@
           <div id="speed-readout" class="hidden-until-play">
             <span id="speed-ms">0.0</span><span class="unit">m/s</span>
           </div>
-          <div id="depth-readout"><span id="depth-m">0</span><span class="unit">m</span></div>
         </div>
       </div>
 
-      <div id="hint" class="panel">
+      <div id="hint" class="panel panel-title">
+        <p class="eyebrow">Freedive</p>
         <p class="brand">Depth</p>
-        <p class="sub">Left stick aim · right pad thrust<br/>Release to glide · surface to breathe</p>
+        <p class="sub">Aim. Kick. Surface before Breath runs out.</p>
         <button id="start-btn" type="button">Dive</button>
       </div>
 
-      <div id="fail" class="panel hidden">
+      <div id="fail" class="panel panel-fail hidden">
+        <p class="eyebrow">Surface missed</p>
         <p class="brand">Blackout</p>
-        <p class="sub">Oxygen ran out. Surface sooner next time.</p>
+        <p id="fail-copy" class="sub">Breath hit zero before the surface.</p>
         <p class="stat">Max <span id="fail-depth">0</span> m</p>
         <button id="retry-btn" type="button">Try again</button>
       </div>
 
-      <div id="touch-hint" class="hidden">Left: aim · Right: thrust</div>
+      <div id="coach" class="hidden" aria-live="polite"></div>
+      <div id="touch-hint" class="hidden">Left: aim · Right: kick</div>
 
       <button id="mute-btn" type="button" aria-pressed="true" title="Toggle ambient sound">Sound off</button>
 
@@ -72,7 +84,7 @@
         </div>
         <div id="thrust-zone" class="control-zone">
           <div id="thrust-track"><div id="thrust-fill"></div></div>
-          <span class="control-label">Thrust</span>
+          <span class="control-label">Kick</span>
         </div>
       </div>
     </div>

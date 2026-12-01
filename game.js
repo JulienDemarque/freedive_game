@@ -22,6 +22,9 @@ import {
   setStickVisual,
   setThrustVisual,
   updateHud as refreshHud,
+  updateCoach,
+  showFail,
+  pulseKickFeedback,
   stepSteer,
   integrateVelocity,
   clampVerticalBounds,
@@ -42,7 +45,6 @@ const {
   speedReadout,
   hint,
   fail,
-  failDepth,
   touchHint,
   controlsEl,
   startBtn,
@@ -55,6 +57,7 @@ const state = {
   o2: 1,
   co2: 0,
   diveTime: 0,
+  coachElapsed: 0,
   mdr: 0,
   hr: HR_SURFACE,
   depth: 0,
@@ -220,6 +223,7 @@ function resetDive() {
   state.o2 = 1;
   state.co2 = 0;
   state.diveTime = 0;
+  state.coachElapsed = 0;
   state.mdr = 0;
   state.hr = HR_SURFACE;
   state.depth = 1.2;
@@ -235,11 +239,13 @@ function resetDive() {
   fail.classList.add("hidden");
   touchHint.classList.remove("hidden");
   controlsEl.classList.remove("hidden");
+  controlsEl.setAttribute("aria-hidden", "false");
   speedReadout.classList.add("show");
   input.steerX = input.steerY = input.thrust = 0;
   input.stickId = input.thrustId = null;
   setStickVisual(hud, 0, 0);
   setThrustVisual(hud, 0);
+  updateCoach(hud, 0);
   updateHud();
 }
 
@@ -248,10 +254,16 @@ function failDive() {
   state.playing = false;
   input.thrust = 0;
   setThrustVisual(hud, 0);
-  failDepth.textContent = state.maxDepth.toFixed(1);
-  fail.classList.remove("hidden");
+  showFail(hud, {
+    o2: state.o2,
+    co2: state.co2,
+    depth: state.depth,
+    maxDepth: state.maxDepth,
+  });
   touchHint.classList.add("hidden");
+  if (hud.coach) hud.coach.classList.add("hidden");
   controlsEl.classList.add("hidden");
+  controlsEl.setAttribute("aria-hidden", "true");
 }
 
 startBtn.addEventListener("click", (e) => {
@@ -322,6 +334,7 @@ function updatePhysics(dt) {
   // Speed authority = character only (conflict-triage): kick thrust + softCapSpeed.
   // Core integrateVelocity keeps buoyancy / freefall / drag; thrust:0 so hot
   // THRUST_FORCE=14 / MAX_SPEED=12 in src/core are not the monofin path.
+  const prevCrest = state.lastKickCrest;
   kickAccel.set(0, 0, 0);
   applyKickThrust({
     state,
@@ -330,6 +343,9 @@ function updatePhysics(dt) {
     accel: kickAccel,
     freefallScale: freefallBlend(depth),
   });
+  if (state.lastKickCrest !== prevCrest && state.lastKickCrest >= 0) {
+    pulseKickFeedback(hud, input.thrust);
+  }
   state.velocity.addScaledVector(kickAccel, dt);
 
   integrateVelocity({
@@ -390,6 +406,8 @@ function frame() {
     pollKeyboard();
     updatePhysics(dt);
     updateDiverAnim(dt);
+    state.coachElapsed += dt;
+    updateCoach(hud, state.coachElapsed);
   } else if (!state.playing && !state.dead) {
     diver.position.y = -1.0 + Math.sin(state.time * 1.1) * 0.08;
     state.pitch = 0.25 + Math.sin(state.time * 0.7) * 0.05;
