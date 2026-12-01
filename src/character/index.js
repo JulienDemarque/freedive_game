@@ -12,6 +12,7 @@ export {
   applyKickThrust,
   applyChestOpen,
   applyShoulderShift,
+  applyFinCurve,
   updateDolphinKick,
   updateIdleFlutter,
   THRUST_FORCE,

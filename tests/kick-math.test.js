@@ -184,7 +184,9 @@ describe("undulationSample (λ ≈ 0.5 BL)", () => {
 
   it("grows amp into distal tip with tibia-colinear pocket", () => {
     expect(UNDULATION.chestX).toBeLessThan(UNDULATION.hipsX);
-    expect(UNDULATION.hipsX).toBeLessThan(UNDULATION.legsX);
+    // Soft knee: wave lives in hips→fin; legs quieter so shin→pocket stays readable.
+    expect(UNDULATION.legsX).toBeLessThan(UNDULATION.hipsX);
+    expect(UNDULATION.tipOsc).toBeGreaterThan(UNDULATION.hipsX);
     // Pocket locked to shin line — no independent monofin pitch
     expect(UNDULATION.monofinX).toBe(0);
     expect(UNDULATION.midOsc).toBeGreaterThanOrEqual(0.3);
@@ -206,9 +208,15 @@ describe("undulationSample (λ ≈ 0.5 BL)", () => {
     expect(s.chestX).not.toBe(s.hipsX);
     expect(s.hipsX).not.toBe(s.legsX);
     expect(s.monofinX).toBeCloseTo(Math.sin(phase - MONOFIN_CREST_LAG) * amp * UNDULATION.monofinX, 9);
-    expect(s.midX).toBeCloseTo(Math.sin(phase - TIP_LAG + 0.28) * amp * UNDULATION.midOsc, 9);
-    expect(s.tipX).toBeCloseTo(Math.sin(phase - TIP_LAG) * amp * UNDULATION.tipOsc, 9);
-    expect(UNDULATION.tipBase).toBe(0);
+    expect(s.midX).toBeCloseTo(
+      Math.sin(phase - TIP_LAG + 0.28) * amp * UNDULATION.midOsc,
+      9
+    );
+    expect(s.tipX).toBeCloseTo(
+      Math.sin(phase - TIP_LAG) * amp * UNDULATION.tipOsc + UNDULATION.tipBase,
+      9
+    );
+    expect(UNDULATION.tipBase).toBeGreaterThanOrEqual(0.05);
     // Chest vs hips opposite sign at hip crest (S, not V-hinge)
     const hipCrest = HIPS_LAG + Math.PI * 0.5;
     const atHip = undulationSample(hipCrest, 1);

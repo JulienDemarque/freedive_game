@@ -346,22 +346,13 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
 
   styleAsFreediver(model, headBone);
 
-  if (hipsBone) {
-    const accent = new THREE.MeshStandardMaterial({
-      color: 0x2ec4b6,
-      roughness: 0.4,
-      metalness: 0.22,
-    });
-    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.018, 8, 20), accent);
-    belt.rotation.x = Math.PI / 2;
-    belt.position.y = 0.02;
-    hipsBone.add(belt);
-  }
+  // No waist torus — top/OTS cams read it as a clown midriff bulge.
 
-  // Ribcage open/close must NOT scale spine002 — shoulders/arms are descendants
-  // and bone scale made fingertips bounce. Pulse a local volume mesh instead.
+  // Ribcage open/close must NOT scale spine002 (arms hang off it → fingertip bounce)
+  // and must NOT add a sphere volume (top cam read it as a clown waist ring).
+  // Pulse a flat chest plate hugging the sternum instead.
   const chestVolume = new THREE.Mesh(
-    new THREE.SphereGeometry(0.17, 14, 12),
+    new THREE.BoxGeometry(0.22, 0.16, 0.06),
     new THREE.MeshStandardMaterial({
       color: 0x1a4a58,
       roughness: 0.48,
@@ -369,15 +360,9 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     })
   );
   chestVolume.name = "ChestVolume";
-  chestVolume.position.set(0, 0.04, 0.03);
-  chestVolume.scale.set(1.25, 0.72, 0.9);
-  const chestVolumeBase = {
-    x: chestVolume.scale.x,
-    y: chestVolume.scale.y,
-    z: chestVolume.scale.z,
-  };
+  chestVolume.position.set(0, 0.06, 0.08);
+  const chestVolumeBase = { x: 1, y: 1, z: 1 };
   chestBone.add(chestVolume);
-  // Proxy scale so applyChestOpen's ±open writes relative to the rest ellipsoid.
   const chestScale = {
     set x(v) {
       chestVolume.scale.x = chestVolumeBase.x * v;
@@ -392,6 +377,7 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
       return chestVolume.scale.y / chestVolumeBase.y;
     },
     set z(v) {
+      // Open/close mainly expands depth (inhale) — keep X quieter for silhouette.
       chestVolume.scale.z = chestVolumeBase.z * v;
     },
     get z() {
@@ -399,8 +385,8 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     },
   };
 
-  // Slight lateral fill — the CC0 base is very lean at 1.8k tris
-  model.scale.set(1.12, 1.0, 1.08);
+  // Mild fill only — heavy X/Z scale made shoulders/hips read as clown blobs.
+  model.scale.set(1.04, 1.0, 1.03);
 
   // Must update matrices after facingFix + scale before aiming arms / feet / fin.
   facingFix.updateMatrixWorld(true);
@@ -430,7 +416,14 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   // Monofin on shinR (near +X cameras): exact local π flip so monofin −Y
   // continues shin +Y. Zero world-basis residual. Kick drives both thighs;
   // wide proximal plank covers both ankles so the far leg can't fake a hinge.
-  const { monofin, mid, tip } = createMonofinAssembly();
+  const {
+    monofin,
+    mid,
+    tip,
+    finChain,
+    finGeometry,
+    morphFin,
+  } = createMonofinAssembly();
   const finMount = new THREE.Group();
   finMount.name = "FinMount";
 
@@ -446,6 +439,7 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     new THREE.Vector3()
   );
   shinMount.worldToLocal(ankleMount);
+  // Seat at ankle; calf sleeve on the skinned fin covers residual foot mesh upward.
   finMount.position.set(0, ankleMount.y, 0);
   // Exact tibia lock: monofin −Y = shin +Y, monofin +X = shin +X (width).
   // Rx(π) — no setFromRotationMatrix polar noise.
@@ -555,6 +549,9 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
       monofin: monofinJoint,
       mid: midJoint,
       tip: tipJoint,
+      finChain,
+      finGeometry,
+      morphFin,
       leftArm,
       rightArm,
       // Ribcage open/close pulses ChestVolume (not spine002 — arms hang off it).
