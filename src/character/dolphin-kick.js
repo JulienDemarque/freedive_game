@@ -1,8 +1,5 @@
-import * as THREE from "three";
 import {
-  MONOFIN_CREST_LAG,
-  THRUST_FORCE,
-  KICK_IMPULSE,
+  HIPS_LAG,
   advanceKickPhase,
   kickAmplitude,
   resolveKickThrust,
@@ -13,6 +10,8 @@ export {
   THRUST_FORCE,
   KICK_IMPULSE,
   MONOFIN_CREST_LAG,
+  TIP_LAG,
+  HIPS_LAG,
   advanceKickPhase,
   kickAmplitude,
   resolveKickThrust,
@@ -34,13 +33,15 @@ export function applyDiverOrientation(root, state, thrust) {
   root.rotation.order = "YXZ";
   root.rotation.y = state.yaw;
   root.rotation.x = -state.pitch;
-  const wave = Math.sin(state.kickPhase);
-  root.rotation.z = wave * (0.02 + thrust * 0.05);
+  // Quieter body roll — wave lives in the caudal chain, not the torso
+  const wave = Math.sin(state.kickPhase - HIPS_LAG);
+  root.rotation.z = wave * (0.012 + thrust * 0.03);
 }
 
 /**
  * Whole-body dolphin undulation: chest → hips → legs → monofin whip.
  * Advances state.kickPhase; call once per frame while diving.
+ * Anti-phase hip→fin + tip-aligned crest come from kick-math undulationSample.
  */
 export function updateDolphinKick(joints, state, thrust, dt) {
   const speed = state.velocity.length();
@@ -62,18 +63,20 @@ export function updateDolphinKick(joints, state, thrust, dt) {
 
 /**
  * Soft monofin flutter on the title / idle screen.
+ * Quiet chest; distal blade still reads the wave.
  */
 export function updateIdleFlutter(joints, time) {
   const idle = Math.sin(time * 1.5) * 0.07;
-  joints.chest.rotation.x = idle * 0.2;
-  joints.hips.rotation.x = idle * 0.55;
-  joints.legs.rotation.x = idle * 0.8;
-  joints.monofin.rotation.x = idle * 1.1;
+  joints.chest.rotation.x = idle * 0.12;
+  joints.hips.rotation.x = idle * 0.42;
+  joints.legs.rotation.x = idle * 0.75;
+  joints.monofin.rotation.x = idle * 1.15;
 }
 
 /**
  * Laya-like thrust: continuous sustain + discrete impulse on each monofin crest.
  * Mutates state.velocity / state.lastKickCrest and accumulates into accel.
+ * Crest pulses are tip-aligned with downbeat > upbeat weighting (kick-math).
  */
 export function applyKickThrust({ state, thrust, forward, accel, freefallScale }) {
   const result = resolveKickThrust(state.kickPhase, state.lastKickCrest, thrust, freefallScale);
