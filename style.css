@@ -347,6 +347,12 @@ html, body {
   text-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
 }
 
+/* "Blackout" is wider than "Depth" — keep it on one line on narrow phones. */
+.panel-fail .brand {
+  font-size: clamp(36px, 11vw, 52px);
+  letter-spacing: -0.03em;
+}
+
 .sub {
   margin: 14px 0 0;
   color: var(--muted);
