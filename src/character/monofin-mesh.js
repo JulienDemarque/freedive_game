@@ -25,10 +25,10 @@ function halfSpan(t) {
 }
 
 function thickness(t) {
-  // Real monofin side profile: rounded heel cup, then quick thin-foil handoff.
-  if (t < 0.16) return THREE.MathUtils.lerp(0.135, 0.1, t / 0.16);
-  if (t < 0.38) return THREE.MathUtils.lerp(0.1, 0.02, Math.pow((t - 0.16) / 0.22, 0.7));
-  return Math.max(0.005, 0.02 * (1 - (t - 0.38) * 0.95));
+  // Path mesh stays thinner proximally — rubber volume comes from the capsule boot.
+  if (t < 0.2) return THREE.MathUtils.lerp(0.055, 0.04, t / 0.2);
+  if (t < 0.4) return THREE.MathUtils.lerp(0.04, 0.02, (t - 0.2) / 0.2);
+  return Math.max(0.005, 0.02 * (1 - (t - 0.4) * 0.95));
 }
 
 function foilZ(v, thick) {
@@ -372,8 +372,35 @@ export function applyFinCurve(joints, midX, tipX) {
  *   morphFin: true,
  * }}
  */
+/**
+ * Molded rubber foot pocket — lathed heel-cup profile (not a sphere/capsule).
+ * Non-morphing so tip whip never foreshortens the boot into an ankle V.
+ */
+function makeRubberPocketBoot(mat) {
+  // Radius (X) vs station (Y): narrow calf entry → fat mid → taper into blade.
+  const profile = [
+    new THREE.Vector2(0.035, 0.3),
+    new THREE.Vector2(0.07, 0.22),
+    new THREE.Vector2(0.1, 0.12),
+    new THREE.Vector2(0.11, 0.02),
+    new THREE.Vector2(0.1, -0.05),
+    new THREE.Vector2(0.065, -0.11),
+    new THREE.Vector2(0.028, -0.15),
+    new THREE.Vector2(0.0, -0.16),
+  ];
+  const geo = new THREE.LatheGeometry(profile, 28);
+  const boot = new THREE.Mesh(geo, mat);
+  boot.name = "MonofinFootPocket";
+  // FinMount sits on shinR — left ankle is ~0.16 away; widen enough to cover both.
+  // Flatten Z slightly so side cam reads a boot, not a hoop.
+  boot.scale.set(2.15, 1.02, 0.92);
+  // Bias slightly toward −X (toward the far shin) in mount space.
+  boot.position.set(-0.04, 0.03, 0.012);
+  return boot;
+}
+
 export function createMonofinAssembly() {
-  const { bladeMat } = createMonofinMaterials();
+  const { bladeMat, finMat } = createMonofinMaterials();
   const { geometry } = makeMonofinPathGeometry();
 
   const colors = [];
@@ -404,7 +431,13 @@ export function createMonofinAssembly() {
   const monofin = new THREE.Group();
   monofin.name = "Monofin";
 
-  // Single continuous path-morph mesh: calf fairing + rubber pocket + blade.
+  const bootMat = finMat.clone();
+  bootMat.color.set(0x0c2430);
+  bootMat.roughness = 0.62;
+  bootMat.metalness = 0.04;
+  monofin.add(makeRubberPocketBoot(bootMat));
+
+  // Path-morph blade (thin proximal — boot carries rubber volume).
   const mesh = new THREE.Mesh(geometry, bladeMat);
   mesh.name = "MonofinBladeSkinned";
   mesh.frustumCulled = false;
