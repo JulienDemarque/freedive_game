@@ -179,6 +179,10 @@ describe("phone-safe water surface (Gerstner / Snell constants)", () => {
     expect(WATER_IOR).toBeCloseTo(1.333, 3);
     expect(FRESNEL_F0).toBeCloseTo(0.02, 5);
   });
+
+  it("etendue boost n² ≈ 1.78 for underside sky disc", () => {
+    expect(WATER_IOR * WATER_IOR).toBeCloseTo(1.777, 2);
+  });
 });
 
 describe("snow + audio curves", () => {

@@ -10,12 +10,16 @@ export {
 
 /**
  * Phone-safe air–water interface: Gerstner swell + Snell / Fresnel underside.
- * Rank 1–2 from water-surface-gaming.md — no Water2 / FFT / SSR.
+ * Beyond #17 (looking-up-surface-optics.md): n²T sky, dark TIR mirror,
+ * capillary rim glitter, chromatic ~0.5° fringe, underside caustic shimmer.
+ * No Water2 / FFT / SSR / dual planar RTs.
  *
  * Gerstner math after GPU Gems Ch.1 / CaffeineViking osgw gerstner.glsl (MIT).
  */
 
 const VERT = /* glsl */ `
+precision mediump float;
+
 uniform float uTime;
 
 varying vec3 vWorldPos;
@@ -61,6 +65,7 @@ void main() {
 const FRAG = /* glsl */ `
 precision mediump float;
 
+uniform float uTime;
 uniform float uSkyLum;
 uniform float uTurbidity;
 uniform float uDepth;
@@ -74,66 +79,218 @@ varying vec3 vNormalW;
 varying vec2 vXZ;
 
 const float IOR_W = 1.333;
+const float IOR_R = 1.331; // red — slightly larger critical cone (~0.5°)
+const float IOR_B = 1.337; // blue — slightly smaller
+const float N2 = IOR_W * IOR_W; // ≈ 1.777 etendue boost
 const float F0 = 0.02;
 
 float fresnelSchlick(vec3 N, vec3 V, float f0) {
   return f0 + (1.0 - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
 }
 
-// Exact-ish Fresnel water→air (Schlick fails at critical angle)
-float fresnelWater(vec3 I, vec3 Nup) {
-  float cosi = clamp(dot(-I, Nup), 0.0, 1.0);
-  float k = 1.0 - IOR_W * IOR_W * (1.0 - cosi * cosi);
-  if (k < 0.0) return 1.0;
+// Exact-ish Fresnel water→air (Schlick fails at critical angle).
+// I = worldPos - cameraPosition (points from camera toward the surface).
+// From below, cosi = dot(I, Nup) = angle between view and +Y (into water vs toward surface).
+float fresnelWater(vec3 I, vec3 Nup, float ior) {
+  float cosi = clamp(dot(normalize(I), normalize(Nup)), 0.0, 1.0);
+  float k = 1.0 - ior * ior * (1.0 - cosi * cosi);
+  if (k < 0.0) return 1.0; // TIR
   float cost = sqrt(k);
-  float rs = (IOR_W * cosi - cost) / (IOR_W * cosi + cost);
-  float rp = (cosi - IOR_W * cost) / (cosi + IOR_W * cost);
+  float rs = (ior * cosi - cost) / (ior * cosi + cost);
+  float rp = (cosi - ior * cost) / (cosi + ior * cost);
   return 0.5 * (rs * rs + rp * rp);
 }
 
+float hash21(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// Smooth value noise (Quilez-style) — capillary slopes must NOT be raw hash
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
+}
+
+// Capillary detail normals (fragment only — phone-safe, no extra verts)
+vec3 capillaryNormal(vec3 Nup) {
+  float e = 0.12;
+  vec2 p = vXZ * 2.4 + vec2(uTime * 0.32, -uTime * 0.24);
+  float n0 = vnoise(p);
+  float nx = vnoise(p + vec2(e, 0.0)) - n0;
+  float nz = vnoise(p + vec2(0.0, e)) - n0;
+  vec2 p2 = vXZ * 5.8 + vec2(-uTime * 0.5, uTime * 0.38);
+  float n1 = vnoise(p2);
+  nx += 0.4 * (vnoise(p2 + vec2(e, 0.0)) - n1);
+  nz += 0.4 * (vnoise(p2 + vec2(0.0, e)) - n1);
+  // Gentle tilt only — Gerstner owns the ~97° cone; this sells ragged rim
+  return normalize(Nup + vec3(nx, 0.0, nz) * 0.22);
+}
+
+float fbm2(vec2 p) {
+  float a = 0.5 * vnoise(p);
+  a += 0.25 * vnoise(p * 2.1 + 3.1);
+  a += 0.125 * vnoise(p * 4.3 - 1.7);
+  return a;
+}
+
+// Analytic sky with gradient bands + soft procedural clouds (phone-safe, no cubemap).
+// dir is the refracted air-side view — Gerstner/capillary normals already warp it.
 vec3 sampleSky(vec3 dir) {
-  float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
-  vec3 sky = mix(uSkyHorizon, uSkyZenith, pow(h, 0.65));
-  float sun = pow(max(dot(normalize(dir), normalize(vec3(0.25, 0.9, 0.15))), 0.0), 48.0);
-  sky += vec3(1.0, 0.97, 0.9) * sun * 0.55 * uSkyLum;
-  return sky;
+  vec3 d = normalize(dir);
+  float elev = clamp(d.y, -0.2, 1.0);
+  float h = elev * 0.5 + 0.5;
+
+  // Banded atmosphere — mid values leave headroom for clouds + n²T (avoid ACES blowout)
+  vec3 bandHorizon = vec3(0.55, 0.72, 0.82);
+  vec3 bandMid = vec3(0.42, 0.68, 0.88);
+  vec3 bandZenith = vec3(0.28, 0.52, 0.92);
+  bandHorizon = mix(bandHorizon, uSkyHorizon, 0.35);
+  bandZenith = mix(bandZenith, uSkyZenith * 0.65, 0.4);
+  vec3 sky = mix(bandHorizon, bandMid, smoothstep(0.12, 0.5, h));
+  sky = mix(sky, bandZenith, smoothstep(0.48, 0.92, h));
+
+  // Soft cloud sheets in direction space (compressed into Snell disc → readable structure)
+  vec2 cloudUv = d.xz / max(0.18, d.y + 0.4);
+  cloudUv += vec2(uTime * 0.01, -uTime * 0.007);
+  float clouds = fbm2(cloudUv * 1.35);
+  clouds = smoothstep(0.32, 0.68, clouds);
+  float cloudShade = fbm2(cloudUv * 2.8 + 8.0);
+  vec3 cloudCol = mix(vec3(0.95, 0.97, 1.0), vec3(0.55, 0.66, 0.82), cloudShade);
+  float cloudMask = clouds * 0.72 * clamp(elev + 0.2, 0.0, 1.0);
+  sky = mix(sky, cloudCol, cloudMask);
+
+  // Thinner streak layer (cirrus-ish)
+  float streaks = fbm2(cloudUv * vec2(0.55, 2.6) + 2.5);
+  streaks = smoothstep(0.5, 0.82, streaks);
+  sky = mix(sky, vec3(0.88, 0.93, 1.0), streaks * 0.35 * clamp(elev, 0.0, 1.0));
+
+  // Sun disc + soft bloom (kept modest so clouds survive)
+  vec3 sunDir = normalize(vec3(0.28, 0.9, 0.18));
+  float sunDot = max(dot(d, sunDir), 0.0);
+  sky += vec3(1.0, 0.96, 0.85) * pow(sunDot, 56.0) * 0.85;
+  sky += vec3(1.0, 0.94, 0.82) * pow(sunDot, 10.0) * 0.12;
+
+  // Horizon haze band
+  sky += vec3(0.1, 0.12, 0.1) * pow(1.0 - clamp(elev, 0.0, 1.0), 2.2);
+
+  return max(sky, vec3(0.0));
+}
+
+// Wave-driven shade: Gerstner normal tilt modulates transmitted sky across the window
+vec3 waveModulateSky(vec3 sky, vec3 Nup, vec3 Tdir) {
+  float tilt = length(Nup.xz);
+  float facing = clamp(Nup.y, 0.0, 1.0);
+  float sunLean = clamp(dot(normalize(Nup), normalize(vec3(0.28, 0.9, 0.18))), 0.0, 1.0);
+  // Stronger crest/trough contrast so waves paint the disc
+  float shade = 0.62 + 0.28 * facing + 0.32 * sunLean - 0.22 * tilt;
+  vec3 cool = sky * vec3(0.82, 0.95, 1.12);
+  vec3 warm = sky * vec3(1.12, 1.04, 0.9);
+  sky = mix(cool, warm, sunLean);
+  float ripple = 0.82 + 0.28 * vnoise(Tdir.xz * 5.5 + uTime * 0.18);
+  ripple *= 0.9 + 0.2 * vnoise(vXZ * 0.35 + uTime * 0.08);
+  return sky * clamp(shade, 0.45, 1.35) * ripple;
+}
+
+// Rank E — same Rank-3a interference loop as createProceduralCaustics
+float undersideCaustic(vec2 xz, float t) {
+  vec2 p = xz * 0.12;
+  float caus = 0.0;
+  for (float f = 1.0; f <= 4.0; f++) {
+    caus += sin(p.x * f * 1.1 + p.y * f * 0.7 + t * 1.2);
+    caus += sin(p.x * f * 0.8 - p.y * f * 1.3 - t * 0.9);
+  }
+  return pow(caus * 0.125 + 0.5, 3.0);
+}
+
+// Dark mirror TIR / Snell's blanket (Rank B)
+vec3 snellBlanket(vec3 I, vec3 Nw) {
+  vec3 R = reflect(I, Nw);
+  float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 tir = uUnderColor * (0.22 + 0.78 * up);
+  tir += vec3(0.012, 0.035, 0.045) * uTurbidity;
+  tir *= (0.42 + 0.58 * uTurbidity);
+  float deep = clamp(1.0 - R.y, 0.0, 1.0);
+  tir *= mix(1.0, 0.4, deep * (1.0 - 0.7 * uTurbidity));
+  return tir;
 }
 
 void main() {
-  vec3 Nup = normalize(vNormalW);
-  // Plane normal +Y: front face = air side; back = underwater looking up
-  bool fromBelow = !gl_FrontFacing;
+  vec3 Nbase = normalize(vNormalW);
+  // Horizontal interface: camera below surface → underside path (more stable than gl_FrontFacing)
+  bool fromBelow = cameraPosition.y < vWorldPos.y + 0.05;
   vec3 I = normalize(vWorldPos - cameraPosition);
   vec3 col;
 
   if (fromBelow) {
-    // Water→air: normal into incident medium (water) = -Nup
+    // Capillary normals for ragged rim (Rank C) — smooth noise, not hash static
+    vec3 Nup = capillaryNormal(Nbase);
     vec3 Nw = -Nup;
-    vec3 T = refract(I, Nw, IOR_W);
-    float F = fresnelWater(I, Nup);
-    vec3 tir = uUnderColor + vec3(0.02, 0.045, 0.055) * uTurbidity;
+    float F = fresnelWater(I, Nup, IOR_W);
+    float Ttrans = 1.0 - F; // reciprocity transmittance
+    vec3 tir = snellBlanket(I, Nw);
 
-    if (length(T) < 1e-4) {
-      col = tir * (0.5 + 0.4 * uTurbidity);
+    // Chromatic Snell fringe ~0.5° (Rank D) — red outside / cool inside
+    vec3 Tr = refract(I, Nw, IOR_R);
+    vec3 Tb = refract(I, Nw, IOR_B);
+    vec3 Tdir = refract(I, Nw, IOR_W);
+
+    bool fullTir = length(Tdir) < 1e-4;
+
+    if (fullTir) {
+      col = tir;
     } else {
-      vec3 sky = sampleSky(normalize(T)) * uSkyLum;
+      vec3 dirR = length(Tr) > 1e-4 ? normalize(Tr) : normalize(-Nw);
+      vec3 dirB = length(Tb) > 1e-4 ? normalize(Tb) : dirR;
+      vec3 dirM = normalize(Tdir);
+      vec3 skyR = sampleSky(dirR);
+      vec3 skyB = sampleSky(dirB);
+      // Split RGB across dual-IOR samples (Lynch chromatic rim)
+      vec3 sky = vec3(skyR.r, 0.5 * (skyR.g + skyB.g), skyB.b);
+      // Wave-driven shade / diffraction across the disc via Gerstner+capillary normals
+      sky = waveModulateSky(sky, Nup, dirM);
+      // Rank A: n² T sky — partial etendue (full n² blows ACES); rim still dies via T
+      float etendue = mix(1.0, N2, 0.45);
+      sky *= uSkyLum * etendue * max(Ttrans, 0.02);
       col = mix(sky, tir, F);
+
+      // Soft red-outside fringe when only red still transmits
+      float fringe = step(length(Tb), 1e-4) * step(1e-4, length(Tr));
+      col = mix(col, mix(tir, vec3(skyR.r * uSkyLum * N2 * 0.45, 0.03, 0.025), 0.65), fringe * 0.9);
     }
+
+    // Capillary rim glitter (Rank C) — only in transmission-death band, not full TIR
+    float edge = smoothstep(0.78, 0.92, F) * (1.0 - smoothstep(0.96, 0.999, F));
+    float spark = pow(hash21(floor(vXZ * 36.0) + floor(uTime * 3.0)), 16.0);
+    spark += 0.4 * pow(hash21(floor(vXZ * 52.0) - floor(uTime * 4.0)), 20.0);
+    col += vec3(0.92, 0.97, 1.0) * spark * edge * uSkyLum * 1.2;
+
+    // Underside caustic shimmer on the window (Rank E) — soft filaments
+    float caus = undersideCaustic(vXZ, uTime);
+    float sunAlign = pow(max(dot(normalize(-I), normalize(vec3(0.28, 0.9, 0.18))), 0.0), 3.5);
+    float causGate = Ttrans * uSkyLum * (0.35 + 0.65 * sunAlign) * (1.0 - smoothstep(16.0, 24.0, uDepth));
+    col += vec3(0.7, 0.92, 1.0) * caus * causGate * 0.14;
   } else {
     vec3 V = normalize(cameraPosition - vWorldPos);
-    float F = fresnelSchlick(Nup, V, F0);
+    float F = fresnelSchlick(Nbase, V, F0);
     vec3 body = mix(vec3(0.12, 0.42, 0.48), vec3(0.05, 0.18, 0.28), clamp(uDepth / 12.0, 0.0, 1.0));
-    vec3 refl = sampleSky(reflect(-V, Nup));
+    vec3 refl = sampleSky(reflect(-V, Nbase));
     col = mix(body, refl, F);
   }
 
   float radial = 1.0 - smoothstep(34.0, 40.0, length(vXZ));
   float alpha = uOpacity * radial;
   if (fromBelow) {
-    alpha = clamp(max(alpha, 0.4 * uSkyLum) * radial, 0.0, 0.92);
+    // Near-opaque underside so bright sky disc isn't washed by fog clear color
+    alpha = clamp(max(alpha, 0.88) * radial, 0.0, 0.99);
   }
 
-  gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+  gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.99));
 }
 `;
 
@@ -151,8 +308,8 @@ export function createWaterSurface(opts = {}) {
       uDepth: { value: 0 },
       uOpacity: { value: 0.78 },
       uUnderColor: { value: new THREE.Color(0x041820) },
-      uSkyZenith: { value: new THREE.Color(0xd8f4ff) },
-      uSkyHorizon: { value: new THREE.Color(0x7ec9c4) },
+      uSkyZenith: { value: new THREE.Color(0xf2fbff) },
+      uSkyHorizon: { value: new THREE.Color(0xb8e4ec) },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,

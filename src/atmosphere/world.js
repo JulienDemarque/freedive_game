@@ -96,13 +96,13 @@ export function createWorld(opts) {
   const surface = waterSurface.mesh;
   scene.add(surface);
 
-  // Soft additive rim — demoted; real window lives in the surface shader
+  // Halo fully demoted — rim glitter + chromatic fringe live in the surface shader
   const surfaceHalo = new THREE.Mesh(
-    new THREE.RingGeometry(8, 26, 48),
+    new THREE.RingGeometry(10, 22, 40),
     new THREE.MeshBasicMaterial({
       color: 0xc8f0f8,
       transparent: true,
-      opacity: 0.06,
+      opacity: 0.0,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -110,6 +110,7 @@ export function createWorld(opts) {
   );
   surfaceHalo.rotation.x = -Math.PI / 2;
   surfaceHalo.position.y = surfaceY + 0.01;
+  surfaceHalo.visible = false;
   scene.add(surfaceHalo);
 
   // Procedural interference caustics (Rank 3a) — keep depth fades in atmosphere.update
