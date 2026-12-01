@@ -1,4 +1,8 @@
-/** Shared tunables for physiology, buoyancy, and locomotion. */
+/**
+ * Shared tunables for physiology, buoyancy, and locomotion.
+ * Targets: docs/freedive-physics.md + docs/game-tuning.md
+ * (monofin cruise ~1.2 m/s; MAX_SPEED ≤~2.5; buoyancy plateaus past RV).
+ */
 
 export const SURFACE_Y = 0;
 export const FREEFALL_DEPTH = 22; // neutral → negative band
@@ -17,12 +21,12 @@ export const CO2_RECOVER_PER_SEC = 0.32; // dumps fast at surface
 export const HR_SURFACE = 72;
 export const HR_MDR_FLOOR = 48; // mild bradycardia feel, not medical
 
-export const THRUST_FORCE = 14;
+export const THRUST_FORCE = 14; // TODO retune — see game-tuning.md (cruise ~1.2 m/s, not ~6)
 export const BUOYANCY_SURFACE = 3.2; // clearly positive near surface
 export const BUOYANCY_NEUTRAL = 0.05; // near-zero around ~22 m
-export const BUOYANCY_DEEP = -3.8; // clearly negative past free-fall
+export const BUOYANCY_DEEP = -3.8; // clamp floor past RV — do not go more negative
 export const DRAG = 1.15;
-export const MAX_SPEED = 12;
+export const MAX_SPEED = 12; // TODO retune → ~2.2 (real monofin ≪ 6 m/s)
 export const STEER_RATE = 1.55; // rad/s at full stick
 
 export const CAM_OFFSET = Object.freeze({ x: 0.55, y: 1.15, z: 4.1 });

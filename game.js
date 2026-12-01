@@ -23,6 +23,9 @@ import {
   updateOverTheShoulderCamera,
 } from "./src/core/index.js";
 
+// Tunables / buoyancy / breath live in src/core — see docs/freedive-physics.md
+// and docs/game-tuning.md (cruise ≪ 6 m/s; lung compression floors at RV).
+
 // --- DOM / HUD ---
 const canvas = document.getElementById("c");
 const hud = bindHud();

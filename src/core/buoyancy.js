@@ -48,7 +48,7 @@ export function lungCompressionDepth(depthM) {
 /**
  * World-up buoyancy acceleration (m/s² feel).
  * Two-stage free-fall curve, but lung-driven loss clamps at RV
- * (Boyle cannot shrink lungs past residual volume).
+ * (Boyle cannot shrink lungs past residual volume — see docs/freedive-physics.md §2).
  */
 export function buoyancyAt(depth) {
   const ff = freefallBlend(lungCompressionDepth(depth));

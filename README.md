@@ -16,6 +16,13 @@ Phone-first freedive game: Laya-like steer + thrust, Slice 2 physiology, Slice 3
 
 See `OWNERSHIP.md`.
 
+## Docs
+
+| Path | Role |
+| --- | --- |
+| [`docs/freedive-physics.md`](docs/freedive-physics.md) | Buoyancy / RV / speeds / MDR / gases (cited) |
+| [`docs/game-tuning.md`](docs/game-tuning.md) | Target numbers & clamps for Depth |
+
 ## Play
 
 ```bash
