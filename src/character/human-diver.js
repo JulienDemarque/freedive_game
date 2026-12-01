@@ -453,27 +453,6 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   shinMount.add(finMount);
   finMount.add(monofin);
 
-  // Far-shin sleeve so the opposite ankle can't read as a false hinge.
-  const farShin = shinMount === shinR ? shinL : shinR;
-  if (farShin && farShin !== shinMount) {
-    const farSleeve = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.7, 0.045),
-      new THREE.MeshStandardMaterial({
-        color: 0x1a4a58,
-        roughness: 0.32,
-        metalness: 0.35,
-      })
-    );
-    farSleeve.name = "MonofinFarShinSleeve";
-    const farAnkle = (farShin === shinR ? footR : footL).getWorldPosition(
-      new THREE.Vector3()
-    );
-    farShin.worldToLocal(farAnkle);
-    // Match monofin local after Rx(π): sleeve sits on shin +Y tipward.
-    farSleeve.position.set(0, farAnkle.y - 0.18, 0);
-    farShin.add(farSleeve);
-  }
-
   // Kick joints: capture post-streamline Euler as base; kick writes deltas.
   // Arms also expose position deltas for shoulder orbit (fingertip anchor).
   const hips = offsetJoint(hipsBone, {
