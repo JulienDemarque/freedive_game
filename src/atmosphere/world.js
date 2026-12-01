@@ -1,7 +1,9 @@
 import * as THREE from "three";
+import { createProceduralCaustics, createWaterSurface } from "./water-surface.js";
 
 /**
  * FG-5 / Slice 3 — ocean column environment (not the diver).
+ * Surface = Gerstner + Snell/Fresnel shader (see water-surface.js).
  */
 
 function makeGradientTexture() {
@@ -24,47 +26,6 @@ function makeGradientTexture() {
   g.fillStyle = grad;
   g.fillRect(0, 0, 4, 256);
   const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeCausticTexture() {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
-  const g = c.getContext("2d");
-  g.fillStyle = "#000";
-  g.fillRect(0, 0, 256, 256);
-  // Organic wavy caustic ribs (cheap, phone-safe)
-  for (let y = 0; y < 256; y += 3) {
-    for (let x = 0; x < 256; x += 3) {
-      const n =
-        Math.sin(x * 0.07 + Math.sin(y * 0.05) * 2.2) *
-        Math.cos(y * 0.06 + Math.sin(x * 0.04) * 1.8);
-      const v = Math.max(0, n);
-      if (v > 0.35) {
-        const a = (v - 0.35) * 0.45;
-        g.fillStyle = `rgba(220,255,210,${a})`;
-        g.fillRect(x, y, 3, 3);
-      }
-    }
-  }
-  for (let i = 0; i < 36; i++) {
-    g.fillStyle = `rgba(255,245,200,${0.03 + Math.random() * 0.07})`;
-    g.beginPath();
-    g.ellipse(
-      Math.random() * 256,
-      Math.random() * 256,
-      6 + Math.random() * 18,
-      2 + Math.random() * 5,
-      Math.random() * Math.PI,
-      0,
-      Math.PI * 2
-    );
-    g.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -130,83 +91,30 @@ export function createWorld(opts) {
   column.position.y = -66;
   waterGroup.add(column);
 
-  // Dim TIR “blanket” outside Snell’s window (not a full bright sky plane)
-  const surface = new THREE.Mesh(
-    new THREE.CircleGeometry(52, 72),
-    new THREE.MeshBasicMaterial({
-      color: 0x0a2838,
-      transparent: true,
-      opacity: 0.22,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-  );
-  surface.rotation.x = -Math.PI / 2;
-  surface.position.y = surfaceY + 0.04;
+  // Gerstner + Snell/Fresnel surface (replaces flat disc + MeshBasic Snell placeholders)
+  const waterSurface = createWaterSurface({ surfaceY, size: 80, segments: 72 });
+  const surface = waterSurface.mesh;
   scene.add(surface);
 
+  // Soft additive rim — demoted; real window lives in the surface shader
   const surfaceHalo = new THREE.Mesh(
-    new THREE.RingGeometry(6, 28, 64),
+    new THREE.RingGeometry(8, 26, 48),
     new THREE.MeshBasicMaterial({
       color: 0xc8f0f8,
       transparent: true,
-      opacity: 0.1,
+      opacity: 0.06,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     })
   );
   surfaceHalo.rotation.x = -Math.PI / 2;
-  surfaceHalo.position.y = surfaceY + 0.02;
+  surfaceHalo.position.y = surfaceY + 0.01;
   scene.add(surfaceHalo);
 
-  // Cheap Snell’s window: ~97° sky disc (radius scaled in atmosphere.update)
-  const snellBaseRadius = 4;
-  const snellWindow = new THREE.Mesh(
-    new THREE.CircleGeometry(snellBaseRadius, 48),
-    new THREE.MeshBasicMaterial({
-      color: 0xd8f4ff,
-      transparent: true,
-      opacity: 0.72,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-  );
-  snellWindow.rotation.x = -Math.PI / 2;
-  snellWindow.position.y = surfaceY + 0.06;
-  snellWindow.userData = { baseRadius: snellBaseRadius };
-  scene.add(snellWindow);
-
-  // Dark TIR ring just outside the window (blanket cue)
-  const snellBlanket = new THREE.Mesh(
-    new THREE.RingGeometry(snellBaseRadius * 0.95, snellBaseRadius * 2.4, 48),
-    new THREE.MeshBasicMaterial({
-      color: 0x041018,
-      transparent: true,
-      opacity: 0.1,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-  );
-  snellBlanket.rotation.x = -Math.PI / 2;
-  snellBlanket.position.y = surfaceY + 0.05;
-  scene.add(snellBlanket);
-
-  const causticTex = makeCausticTexture();
-  const causticPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(60, 60),
-    new THREE.MeshBasicMaterial({
-      map: causticTex,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-  );
-  causticPlane.rotation.x = -Math.PI / 2;
-  causticPlane.position.y = -0.6;
-  causticPlane.material.opacity = 0.36;
+  // Procedural interference caustics (Rank 3a) — keep depth fades in atmosphere.update
+  const proceduralCaustics = createProceduralCaustics({ size: 60 });
+  const causticPlane = proceduralCaustics.mesh;
   scene.add(causticPlane);
 
   const causticGroup = new THREE.Group();
@@ -503,11 +411,14 @@ export function createWorld(opts) {
 
   return {
     surface,
+    surfaceMaterial: waterSurface.material,
     surfaceHalo,
-    snellWindow,
-    snellBlanket,
-    causticTex,
+    // Legacy placeholders removed — Snell/Fresnel lives on surfaceMaterial
+    snellWindow: null,
+    snellBlanket: null,
     causticPlane,
+    causticMaterial: proceduralCaustics.material,
+    causticTex: null,
     causticGroup,
     shaftGroup,
     seabed,
