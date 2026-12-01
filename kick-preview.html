@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Depth — dolphin kick preview</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #03151c; color: #cfe; font: 13px/1.3 system-ui, sans-serif; }
+    #grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      height: 100%;
+      gap: 2px;
+    }
+    .cell { position: relative; background: #062a36; overflow: hidden; }
+    canvas { width: 100% !important; height: 100% !important; display: block; }
+    .label {
+      position: absolute; left: 10px; top: 8px; z-index: 2;
+      background: rgba(0,0,0,.5); padding: 4px 8px; border-radius: 4px;
+      letter-spacing: .04em; text-transform: uppercase; font-size: 11px;
+    }
+    #status { position: fixed; right: 12px; bottom: 10px; z-index: 3; opacity: .85; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="grid">
+    <div class="cell" id="c-side"><div class="label">Side kick (anti-phase)</div></div>
+    <div class="cell" id="c-ots"><div class="label">OTS kick</div></div>
+    <div class="cell" id="c-fin"><div class="label">Fin whip close</div></div>
+    <div class="cell" id="c-top"><div class="label">Top kick</div></div>
+    <div class="cell" id="c-dive"><div class="label">Dive pitch kick</div></div>
+    <div class="cell" id="c-crest"><div class="label">Downbeat crest</div></div>
+  </div>
+  <div id="status">loading…</div>
+  <script type="module">
+    import * as THREE from "three";
+    import {
+      createDiver,
+      applyDiverOrientation,
+      updateDolphinKick,
+      HIPS_LAG,
+      TIP_LAG,
+      undulationSample,
+      kickAmplitude,
+    } from "./src/character/index.js";
+
+    const status = document.getElementById("status");
+    const created = await createDiver();
+    status.textContent = `source=${created.source} · dolphin-kick biomechanics`;
+    document.body.dataset.ready = "1";
+
+    // Diagnostic freezes: hip dorsal peak ≈ tip ventral (anti-phase + downbeat)
+    const HIP_CREST_PHASE = HIPS_LAG + Math.PI * 0.5;
+    const TIP_VENTRAL_PHASE = TIP_LAG + Math.PI * 1.5;
+    const TIP_DORSAL_PHASE = TIP_LAG + Math.PI * 0.5;
+
+    const views = [
+      {
+        id: "c-side",
+        cam: (diver) => {
+          const p = diver.position.clone();
+          return { pos: new THREE.Vector3(p.x + 3.6, p.y + 0.2, p.z), look: p.clone().add(new THREE.Vector3(0, -0.05, 0.15)) };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.08; },
+        freezePhase: HIP_CREST_PHASE,
+      },
+      {
+        id: "c-ots",
+        cam: (diver) => {
+          const p = diver.position.clone();
+          return { pos: new THREE.Vector3(p.x + 0.55, p.y + 1.05, p.z + 3.1), look: p.clone().add(new THREE.Vector3(0, 0.15, -1.3)) };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.18; },
+        freezePhase: TIP_VENTRAL_PHASE,
+      },
+      {
+        id: "c-fin",
+        cam: (diver) => {
+          const tip = diver.getObjectByName("MonofinTip");
+          const mount = diver.getObjectByName("FinMount") || diver.getObjectByName("Monofin");
+          const tipP = tip ? tip.getWorldPosition(new THREE.Vector3()) : diver.position.clone().add(new THREE.Vector3(0, -0.3, 1.4));
+          const mountP = mount ? mount.getWorldPosition(new THREE.Vector3()) : tipP.clone().add(new THREE.Vector3(0, 0.2, -0.6));
+          const mid = tipP.clone().lerp(mountP, 0.35);
+          return {
+            pos: new THREE.Vector3(mid.x + 2.2, mid.y + 0.55, mid.z + 0.15),
+            look: mid,
+          };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.05; },
+        freezePhase: TIP_VENTRAL_PHASE,
+      },
+      {
+        id: "c-top",
+        cam: (diver) => {
+          const p = diver.position.clone();
+          return { pos: new THREE.Vector3(p.x, p.y + 3.5, p.z + 0.9), look: p.clone() };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.08; },
+        freezePhase: TIP_DORSAL_PHASE,
+      },
+      {
+        id: "c-dive",
+        cam: (diver) => {
+          const p = diver.position.clone();
+          return { pos: new THREE.Vector3(p.x + 2.5, p.y + 1.5, p.z + 2.3), look: p.clone() };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 1.05; },
+        freezePhase: HIP_CREST_PHASE,
+      },
+      {
+        id: "c-crest",
+        cam: (diver) => {
+          const p = diver.position.clone();
+          return { pos: new THREE.Vector3(p.x + 3.2, p.y + 0.35, p.z + 0.2), look: p.clone().add(new THREE.Vector3(0, -0.15, 0.55)) };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.15; },
+        freezePhase: TIP_VENTRAL_PHASE,
+      },
+    ];
+
+    const water = 0x1a5a68;
+    const cells = views.map((v) => {
+      const host = document.getElementById(v.id);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setClearColor(water, 1);
+      host.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.add(new THREE.AmbientLight(0xb8e0ef, 0.7));
+      const key = new THREE.DirectionalLight(0xffffff, 1.15);
+      key.position.set(2, 4, 3);
+      scene.add(key);
+      const fill = new THREE.DirectionalLight(0x88ccee, 0.45);
+      fill.position.set(-3, 1, -2);
+      scene.add(fill);
+
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+      const floor = new THREE.GridHelper(6, 12, 0x2ec4b6, 0x0e3038);
+      floor.position.y = -2.2;
+      scene.add(floor);
+
+      const fwd = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1.2, 0), 1.6, 0xff6688);
+      scene.add(fwd);
+      return { ...v, host, renderer, scene, camera };
+    });
+
+    const diver = created.root;
+    const joints = created.joints;
+    const state = {
+      yaw: 0,
+      pitch: 0.2,
+      kickPhase: 0,
+      velocity: new THREE.Vector3(0, 0, -1.2),
+      lastKickCrest: -1,
+    };
+
+    function resize() {
+      for (const c of cells) {
+        const w = c.host.clientWidth;
+        const h = c.host.clientHeight;
+        c.renderer.setSize(w, h, false);
+        c.camera.aspect = w / Math.max(h, 1);
+        c.camera.updateProjectionMatrix();
+      }
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function applyKickPose(phase) {
+      state.kickPhase = phase;
+      const amp = kickAmplitude(0.95, 1.2);
+      const s = undulationSample(phase, amp);
+      joints.chest.rotation.x = s.chestX;
+      joints.hips.rotation.x = s.hipsX;
+      joints.legs.rotation.x = s.legsX;
+      joints.monofin.rotation.x = s.monofinX;
+      joints.tip.rotation.x = s.tipX;
+      joints.leftArm.rotation.x = s.armX;
+      joints.rightArm.rotation.x = s.armX;
+      joints.leftArm.rotation.z = s.armZ;
+      joints.rightArm.rotation.z = -s.armZ;
+    }
+
+    function frame() {
+      for (const c of cells) {
+        c.setup(state);
+        applyDiverOrientation(diver, state, 0.9);
+        applyKickPose(c.freezePhase);
+        // Smoke the live updateDolphinKick writer path (dt=0 keeps phase)
+        updateDolphinKick(joints, state, 0.9, 0);
+        applyKickPose(c.freezePhase);
+
+        if (diver.parent) diver.parent.remove(diver);
+        c.scene.add(diver);
+
+        const { pos, look } = c.cam(diver);
+        c.camera.position.copy(pos);
+        c.camera.lookAt(look);
+        c.renderer.render(c.scene, c.camera);
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    // Expose for headless capture
+    window.__kickPreview = {
+      cells,
+      diver,
+      ready: true,
+      captureCell(id) {
+        const c = cells.find((x) => x.id === id);
+        if (!c) return null;
+        return c.renderer.domElement.toDataURL("image/png");
+      },
+    };
+  </script>
+</body>
+</html>
