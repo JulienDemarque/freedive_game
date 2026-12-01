@@ -50,17 +50,17 @@ function driftSnow(pts, dt, rise, drift, time) {
 export function createAtmosphere(opts) {
   const { scene, renderer, surfaceY = 0, maxVisualDepth = 90 } = opts;
 
-  renderer.setClearColor(0x7ecfd4, 1);
-  scene.fog = new THREE.FogExp2(0x7ecfd4, 0.02);
+  renderer.setClearColor(0x86d4c8, 1);
+  scene.fog = new THREE.FogExp2(0x86d4c8, 0.018);
 
-  const hemi = new THREE.HemisphereLight(0xc8fff6, 0x031018, 1.05);
+  const hemi = new THREE.HemisphereLight(0xd8ffe8, 0x031018, 1.08);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xf2fff9, 1.45);
+  const sun = new THREE.DirectionalLight(0xfff8e8, 1.55);
   sun.position.set(12, 55, 6);
   scene.add(sun);
   const deepFill = new THREE.AmbientLight(0x04101a, 0.16);
   scene.add(deepFill);
-  const shaftLight = new THREE.PointLight(0xd8fff8, 1.8, 70, 1.35);
+  const shaftLight = new THREE.PointLight(0xf0ffe0, 2.0, 70, 1.35);
   shaftLight.position.set(0, 4, 5);
   scene.add(shaftLight);
   const midGlow = new THREE.PointLight(0x3a8aaa, 0.55, 45, 1.8);
@@ -81,15 +81,17 @@ export function createAtmosphere(opts) {
     renderer.setClearColor(hex, 1);
     scene.fog.density = fogDensityAtDepth(depth);
 
-    hemi.intensity = lightFloor(THREE.MathUtils.lerp(1.15, 0.22, t), 0.28);
-    hemi.color.setHex(depth < 20 ? 0xc8fff6 : depth < 40 ? 0x88d0e0 : 0x4a78a8);
-    sun.intensity = THREE.MathUtils.lerp(1.55, 0.1, Math.pow(t, 0.82));
-    deepFill.intensity = lightFloor(THREE.MathUtils.lerp(0.12, 0.62, t), 0.32);
-    renderer.toneMappingExposure = lightFloor(THREE.MathUtils.lerp(1.18, 0.72, t), 0.8);
+    hemi.intensity = lightFloor(THREE.MathUtils.lerp(1.18, 0.2, t), 0.26);
+    hemi.color.setHex(depth < 16 ? 0xd8ffe8 : depth < 36 ? 0x6ab0c0 : 0x3a6890);
+    sun.intensity = THREE.MathUtils.lerp(1.65, 0.08, Math.pow(t, 0.8));
+    sun.color.setHex(depth < 12 ? 0xfff8e8 : 0xe8f4ff);
+    deepFill.intensity = lightFloor(THREE.MathUtils.lerp(0.1, 0.58, t), 0.3);
+    renderer.toneMappingExposure = lightFloor(THREE.MathUtils.lerp(1.22, 0.68, t), 0.78);
 
     const px = diverPos?.x ?? 0;
     const pz = diverPos?.z ?? 0;
-    shaftLight.intensity = THREE.MathUtils.lerp(2.0, 0, THREE.MathUtils.clamp(depth / 24, 0, 1));
+    // God rays die by twilight (~18–22 m)
+    shaftLight.intensity = THREE.MathUtils.lerp(2.2, 0, THREE.MathUtils.clamp(depth / 20, 0, 1));
     shaftLight.position.x = px * 0.2;
     shaftLight.position.z = pz * 0.2 + 4;
     // Crossfade mid → abyss so ~40 m never drops to a black hole (playtest regression)
@@ -98,11 +100,11 @@ export function createAtmosphere(opts) {
     abyssGlow.intensity = abyssGlowScale(depth);
     abyssGlow.position.set(px * 0.2, -48, pz * 0.2 + 2);
 
-    world.surface.material.opacity = THREE.MathUtils.lerp(0.5, 0.01, Math.min(1, depth / 18));
-    world.surfaceHalo.material.opacity = THREE.MathUtils.lerp(0.16, 0, Math.min(1, depth / 14));
+    world.surface.material.opacity = THREE.MathUtils.lerp(0.52, 0.01, Math.min(1, depth / 18));
+    world.surfaceHalo.material.opacity = THREE.MathUtils.lerp(0.18, 0, Math.min(1, depth / 14));
     world.surfaceHalo.visible = depth < 16;
-    world.causticPlane.material.opacity = THREE.MathUtils.lerp(0.3, 0, Math.min(1, depth / 15));
-    world.causticPlane.visible = depth < 17;
+    world.causticPlane.material.opacity = THREE.MathUtils.lerp(0.4, 0, Math.min(1, depth / 16));
+    world.causticPlane.visible = depth < 18;
 
     world.snowNear.material.opacity = snowNearOpacity(depth);
     world.snowNear.material.size = snowNearSize(depth);

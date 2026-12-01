@@ -40,23 +40,27 @@ export function depthBands(depth) {
 }
 
 /**
- * Fog clear/fog RGB for Laya-like surface→abyss story.
+ * Fog clear/fog RGB — Abyss Horizon: warm caustic teal → cold mid → near-black.
+ * Non-linear: abrupt air→shallow, then long mesopelagic cool-down.
  * @returns {{ r: number, g: number, b: number, hex: number }}
  */
 export function fogColorAtDepth(depth) {
   const { t, shallow, mid, deep } = depthBands(depth);
-  const r = lerpChannel(0x7e, 0x02, clamp(shallow * 0.35 + mid * 0.45 + deep, 0, 1));
-  const gRaw = lerpChannel(0xcf, 0x0a, Math.pow(t, 0.88));
-  const bRaw = lerpChannel(0xd4, 0x1c, Math.pow(t, 0.7));
-  const g = clamp(Math.round(gRaw - mid * 18 + deep * 4), 0, 255);
-  const b = clamp(Math.round(bRaw + mid * 12 + deep * 18), 0, 255);
+  // Warm near-surface (slight gold in green), then strip warmth fast past twilight.
+  const warm = 1 - smoothstep(4, 18, depth);
+  const r = lerpChannel(0x86, 0x02, clamp(shallow * 0.28 + mid * 0.5 + deep, 0, 1));
+  const gRaw = lerpChannel(0xd4, 0x08, Math.pow(t, 0.9));
+  const bRaw = lerpChannel(0xc8, 0x16, Math.pow(t, 0.68));
+  const g = clamp(Math.round(gRaw - mid * 22 + deep * 2 + warm * 10), 0, 255);
+  const b = clamp(Math.round(bRaw + mid * 16 + deep * 22 - warm * 14), 0, 255);
   return { r, g, b, hex: (r << 16) | (g << 8) | b };
 }
 
 export function fogDensityAtDepth(depth) {
   const { mid, abyss } = depthBands(depth);
   const fogT = smoothstep(2, 58, depth);
-  return lerp(0.014, 0.052, fogT) * (1 + mid * 0.12) * (1 - abyss * 0.22);
+  // Clearer shallows for caustic read, denser mid-column mood
+  return lerp(0.012, 0.055, fogT) * (1 + mid * 0.14) * (1 - abyss * 0.2);
 }
 
 export function snowNearOpacity(depth) {

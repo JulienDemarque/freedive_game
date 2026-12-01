@@ -79,7 +79,7 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: "high-performance",
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setClearColor(0x7ecfd4, 1);
+renderer.setClearColor(0x86d4c8, 1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
@@ -246,6 +246,8 @@ function resetDive() {
   setStickVisual(hud, 0, 0);
   setThrustVisual(hud, 0);
   updateCoach(hud, 0);
+  document.body.classList.add("playing");
+  document.body.classList.remove("dead");
   updateHud();
 }
 
@@ -264,6 +266,8 @@ function failDive() {
   if (hud.coach) hud.coach.classList.add("hidden");
   controlsEl.classList.add("hidden");
   controlsEl.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("playing");
+  document.body.classList.add("dead");
 }
 
 startBtn.addEventListener("click", (e) => {
