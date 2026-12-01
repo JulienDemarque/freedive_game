@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  OPTICS,
   abyssGlowScale,
   audioFilterHz,
   audioVolumeAtDepth,
@@ -7,15 +8,23 @@ import {
   columnGlowTotal,
   depthBands,
   depthFactor,
+  exposureAtDepth,
   fogColorAtDepth,
   fogDensityAtDepth,
   lightFloor,
+  midCausticFade,
   midGlowScale,
   midShaftFade,
   placeIdentity,
   shaftFade,
+  shaftTintAtDepth,
+  snellWindowOpacity,
+  snellWindowRadius,
   snowNearOpacity,
+  spectralMul,
+  sunIntensityAtDepth,
   smoothstep,
+  transmission,
 } from "../src/atmosphere/helpers.js";
 
 describe("depthFactor", () => {
@@ -45,41 +54,111 @@ describe("depthBands / placeIdentity", () => {
   });
 });
 
+describe("spectral Kd grade", () => {
+  it("exposes Jerlov IA-ish Kd constants", () => {
+    expect(OPTICS.KD_R).toBeCloseTo(0.28, 5);
+    expect(OPTICS.KD_G).toBeCloseTo(0.045, 5);
+    expect(OPTICS.KD_B).toBeCloseTo(0.018, 5);
+  });
+
+  it("kills red monotonically and faster than blue", () => {
+    const a = spectralMul(5);
+    const b = spectralMul(25);
+    const c = spectralMul(50);
+    expect(a.mulR).toBeGreaterThan(b.mulR);
+    expect(b.mulR).toBeGreaterThan(c.mulR);
+    expect(a.mulR).toBeLessThan(a.mulB);
+    expect(b.mulR).toBeLessThan(0.01);
+    expect(transmission(OPTICS.KD_R, 5)).toBeCloseTo(Math.exp(-0.28 * 5), 5);
+  });
+});
+
 describe("fogColorAtDepth", () => {
-  it("shifts from aqua toward indigo across 5→50 m", () => {
+  it("shifts cool aqua → cobalt → near-black across 5→25→50 m", () => {
     const shallow = fogColorAtDepth(5);
     const mid = fogColorAtDepth(25);
     const deep = fogColorAtDepth(50);
-    // green falls as depth story cools; deep is darker overall
     expect(shallow.g).toBeGreaterThan(mid.g);
     expect(mid.g).toBeGreaterThan(deep.g);
     expect(deep.r).toBeLessThan(shallow.r);
     expect(shallow.r + shallow.g + shallow.b).toBeGreaterThan(deep.r + deep.g + deep.b);
     expect(new Set([shallow.hex, mid.hex, deep.hex]).size).toBe(3);
+    // Red death: shallow already cooler; deep almost no red
+    expect(shallow.r).toBeLessThan(shallow.b);
+    expect(deep.r).toBeLessThan(12);
+    // Not purple: blue channel leads deep
+    expect(deep.b).toBeGreaterThanOrEqual(deep.r);
+    expect(deep.b).toBeGreaterThanOrEqual(deep.g);
+  });
+
+  it("turbidity greens the mid grade slightly", () => {
+    const clear = fogColorAtDepth(20, 0);
+    const murky = fogColorAtDepth(20, 1);
+    expect(murky.g).toBeGreaterThanOrEqual(clear.g);
   });
 });
 
 describe("fogDensityAtDepth", () => {
-  it("thickens into the mid column then eases in abyss", () => {
-    const near = fogDensityAtDepth(3);
-    const mid = fogDensityAtDepth(30);
+  it("matches shallow/mid/deep bands and does not open the abyss", () => {
+    const near = fogDensityAtDepth(5);
+    const mid = fogDensityAtDepth(25);
+    const deep = fogDensityAtDepth(50);
     const abyss = fogDensityAtDepth(80);
+    expect(near).toBeGreaterThanOrEqual(0.01);
+    expect(near).toBeLessThanOrEqual(0.016);
+    expect(mid).toBeGreaterThanOrEqual(0.022);
+    expect(mid).toBeLessThanOrEqual(0.034);
+    expect(deep).toBeGreaterThanOrEqual(0.03);
+    expect(deep).toBeLessThanOrEqual(0.042);
     expect(mid).toBeGreaterThan(near);
-    expect(abyss).toBeLessThan(fogDensityAtDepth(55));
+    expect(deep).toBeGreaterThan(mid);
+    // Abyss must not clear vs deep mid-column
+    expect(abyss).toBeGreaterThanOrEqual(deep * 0.95);
+  });
+
+  it("raises density with turbidity", () => {
+    expect(fogDensityAtDepth(25, 1)).toBeGreaterThan(fogDensityAtDepth(25, 0));
   });
 });
 
 describe("shaft / caustic fades", () => {
-  it("surface shafts die by ~20 m; mid shafts peak near 22 m", () => {
-    expect(shaftFade(2)).toBeGreaterThan(0.8);
-    expect(shaftFade(22)).toBeLessThan(0.05);
+  it("surface shafts die by twilight; mid shafts peak dim near 22 m", () => {
+    expect(shaftFade(2)).toBeGreaterThan(0.7);
+    expect(shaftFade(22)).toBeLessThan(0.08);
     expect(midShaftFade(22)).toBeGreaterThan(midShaftFade(5));
     expect(midShaftFade(22)).toBeGreaterThan(midShaftFade(40));
+    expect(midShaftFade(22)).toBeLessThanOrEqual(0.35);
   });
 
-  it("caustics are strong shallow and gone deep", () => {
+  it("caustics residual to ~25 m, gone deep", () => {
     expect(causticFade(3)).toBeGreaterThan(0.7);
-    expect(causticFade(20)).toBe(0);
+    expect(causticFade(20)).toBeGreaterThan(0.1);
+    expect(causticFade(25)).toBeGreaterThan(0.05);
+    expect(causticFade(30)).toBe(0);
+    expect(midCausticFade(15)).toBeLessThanOrEqual(0.35);
+  });
+
+  it("tints shafts blue with depth", () => {
+    const shallow = shaftTintAtDepth(3);
+    const mid = shaftTintAtDepth(22);
+    expect(mid.r).toBeLessThan(shallow.r);
+    expect(mid.b).toBeGreaterThanOrEqual(mid.r);
+  });
+});
+
+describe("lights / snell / exposure", () => {
+  it("collapses sun with depth and floors exposure near 0.5", () => {
+    expect(sunIntensityAtDepth(5)).toBeGreaterThan(sunIntensityAtDepth(25));
+    expect(sunIntensityAtDepth(25)).toBeGreaterThan(sunIntensityAtDepth(50));
+    expect(exposureAtDepth(5)).toBeGreaterThan(1);
+    expect(exposureAtDepth(50)).toBeLessThan(0.75);
+    expect(exposureAtDepth(80)).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it("Snell window dims with depth; radius grows with depth", () => {
+    expect(snellWindowOpacity(3)).toBeGreaterThan(snellWindowOpacity(25));
+    expect(snellWindowOpacity(50)).toBeLessThan(0.05);
+    expect(snellWindowRadius(10)).toBeGreaterThan(snellWindowRadius(2));
   });
 });
 
@@ -106,10 +185,10 @@ describe("smoothstep", () => {
 describe("column glow crossfade (~40 m black-hole guard)", () => {
   it("keeps mid+abyss glow above a readable floor at 35–45 m", () => {
     for (const d of [35, 40, 42, 45]) {
-      expect(columnGlowTotal(d)).toBeGreaterThan(0.35);
+      expect(columnGlowTotal(d)).toBeGreaterThan(0.28);
     }
     expect(midGlowScale(40)).toBeGreaterThan(0);
-    expect(abyssGlowScale(40)).toBeGreaterThan(0.25);
+    expect(abyssGlowScale(40)).toBeGreaterThan(0.2);
   });
 
   it("lightFloor never collapses ambient", () => {

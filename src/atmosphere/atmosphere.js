@@ -4,6 +4,7 @@ import {
   abyssGlowScale,
   causticFade,
   depthFactor,
+  exposureAtDepth,
   fogColorAtDepth,
   fogDensityAtDepth,
   lightFloor,
@@ -11,10 +12,15 @@ import {
   midGlowScale,
   midShaftFade,
   shaftFade,
+  shaftTintAtDepth,
+  snellWindowOpacity,
+  snellWindowRadius,
   snowFarOpacity,
   snowFarSize,
   snowNearOpacity,
   snowNearSize,
+  spectralMul,
+  sunIntensityAtDepth,
 } from "./helpers.js";
 
 /**
@@ -45,85 +51,124 @@ function driftSnow(pts, dt, rise, drift, time) {
  *   renderer: THREE.WebGLRenderer,
  *   surfaceY?: number,
  *   maxVisualDepth?: number,
+ *   turbidity?: number,
  * }} opts
  */
 export function createAtmosphere(opts) {
   const { scene, renderer, surfaceY = 0, maxVisualDepth = 90 } = opts;
+  let turbidity = clampTurbidity(opts.turbidity ?? 0);
 
-  renderer.setClearColor(0x86d4c8, 1);
-  scene.fog = new THREE.FogExp2(0x86d4c8, 0.018);
+  const shallowFog = fogColorAtDepth(0, turbidity);
+  renderer.setClearColor(shallowFog.hex, 1);
+  scene.fog = new THREE.FogExp2(shallowFog.hex, fogDensityAtDepth(0, turbidity));
 
-  const hemi = new THREE.HemisphereLight(0xd8ffe8, 0x031018, 1.08);
+  const hemi = new THREE.HemisphereLight(0xc8fff6, 0x031018, 1.05);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff8e8, 1.55);
+  // Cool sun — warmth only in caustic discs, not the key light
+  const sun = new THREE.DirectionalLight(0xe8f8ff, 1.45);
   sun.position.set(12, 55, 6);
   scene.add(sun);
-  const deepFill = new THREE.AmbientLight(0x04101a, 0.16);
+  const deepFill = new THREE.AmbientLight(0x041018, 0.14);
   scene.add(deepFill);
-  const shaftLight = new THREE.PointLight(0xf0ffe0, 2.0, 70, 1.35);
+  const shaftLight = new THREE.PointLight(0xd8fff8, 1.8, 70, 1.35);
   shaftLight.position.set(0, 4, 5);
   scene.add(shaftLight);
-  const midGlow = new THREE.PointLight(0x3a8aaa, 0.55, 45, 1.8);
+  const midGlow = new THREE.PointLight(0x3a8aaa, 0.45, 45, 1.8);
   midGlow.position.set(0, -22, 0);
   scene.add(midGlow);
-  const abyssGlow = new THREE.PointLight(0x1a3a68, 0.35, 55, 2);
+  const abyssGlow = new THREE.PointLight(0x1a3a68, 0.28, 55, 2);
   abyssGlow.position.set(0, -48, 2);
   scene.add(abyssGlow);
 
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = exposureAtDepth(0);
 
   const world = createWorld({ scene, surfaceY });
 
+  function setTurbidity(value) {
+    turbidity = clampTurbidity(value);
+  }
+
   function update(depth, diverPos) {
     const t = depthFactor(depth, maxVisualDepth);
-    const { hex } = fogColorAtDepth(depth);
+    const { hex } = fogColorAtDepth(depth, turbidity);
     scene.fog.color.setHex(hex);
     renderer.setClearColor(hex, 1);
-    scene.fog.density = fogDensityAtDepth(depth);
+    scene.fog.density = fogDensityAtDepth(depth, turbidity);
 
-    hemi.intensity = lightFloor(THREE.MathUtils.lerp(1.18, 0.2, t), 0.26);
-    hemi.color.setHex(depth < 16 ? 0xd8ffe8 : depth < 36 ? 0x6ab0c0 : 0x3a6890);
-    sun.intensity = THREE.MathUtils.lerp(1.65, 0.08, Math.pow(t, 0.8));
-    sun.color.setHex(depth < 12 ? 0xfff8e8 : 0xe8f4ff);
-    deepFill.intensity = lightFloor(THREE.MathUtils.lerp(0.1, 0.58, t), 0.3);
-    renderer.toneMappingExposure = lightFloor(THREE.MathUtils.lerp(1.22, 0.68, t), 0.78);
+    const { mulB } = spectralMul(depth, turbidity);
+    hemi.intensity = lightFloor(THREE.MathUtils.lerp(1.12, 0.18, t) * (0.85 + 0.15 * mulB), 0.22);
+    hemi.color.setHex(depth < 16 ? 0xc8fff6 : depth < 36 ? 0x6ab0c8 : 0x3a6890);
+    sun.intensity = sunIntensityAtDepth(depth, turbidity);
+    // Kill warm sun past ~10 m
+    sun.color.setHex(depth < 10 ? 0xf2fbff : 0xc8e8ff);
+    // Dim blue fill — secondary to sun collapse (do not outshine mid)
+    deepFill.intensity = lightFloor(THREE.MathUtils.lerp(0.1, 0.32, t), 0.16);
+    renderer.toneMappingExposure = lightFloor(exposureAtDepth(depth), 0.5);
 
     const px = diverPos?.x ?? 0;
     const pz = diverPos?.z ?? 0;
-    // God rays die by twilight (~18–22 m)
-    shaftLight.intensity = THREE.MathUtils.lerp(2.2, 0, THREE.MathUtils.clamp(depth / 20, 0, 1));
+    const tint = shaftTintAtDepth(depth, turbidity);
+    shaftLight.color.setHex(tint.hex);
+    shaftLight.intensity = THREE.MathUtils.lerp(2.0, 0, THREE.MathUtils.clamp(depth / 20, 0, 1));
     shaftLight.position.x = px * 0.2;
     shaftLight.position.z = pz * 0.2 + 4;
-    // Crossfade mid → abyss so ~40 m never drops to a black hole (playtest regression)
     midGlow.intensity = midGlowScale(depth);
     midGlow.position.set(px * 0.25, -22, pz * 0.25);
     abyssGlow.intensity = abyssGlowScale(depth);
     abyssGlow.position.set(px * 0.2, -48, pz * 0.2 + 2);
 
-    world.surface.material.opacity = THREE.MathUtils.lerp(0.52, 0.01, Math.min(1, depth / 18));
-    world.surfaceHalo.material.opacity = THREE.MathUtils.lerp(0.18, 0, Math.min(1, depth / 14));
+    // Surface plane becomes dim TIR blanket; Snell disc is the sky window
+    world.surface.material.opacity = THREE.MathUtils.lerp(0.22, 0.01, Math.min(1, depth / 22));
+    world.surfaceHalo.material.opacity = THREE.MathUtils.lerp(0.1, 0, Math.min(1, depth / 14));
     world.surfaceHalo.visible = depth < 16;
-    world.causticPlane.material.opacity = THREE.MathUtils.lerp(0.4, 0, Math.min(1, depth / 16));
-    world.causticPlane.visible = depth < 18;
 
-    world.snowNear.material.opacity = snowNearOpacity(depth);
+    if (world.snellWindow) {
+      const snellOp = snellWindowOpacity(depth, turbidity);
+      const snellR = snellWindowRadius(depth);
+      const snellScale = snellR / world.snellWindow.userData.baseRadius;
+      world.snellWindow.scale.setScalar(snellScale);
+      world.snellWindow.material.opacity = snellOp;
+      world.snellWindow.visible = snellOp > 0.02 && depth < 30;
+      world.snellWindow.position.x = px * 0.05;
+      world.snellWindow.position.z = pz * 0.05;
+      if (world.snellBlanket) {
+        world.snellBlanket.scale.setScalar(snellScale);
+        const blanket = 0.08 + 0.1 * turbidity;
+        world.snellBlanket.material.opacity = THREE.MathUtils.lerp(blanket, 0.02, Math.min(1, depth / 20));
+        world.snellBlanket.visible = depth < 24;
+        world.snellBlanket.position.x = px * 0.05;
+        world.snellBlanket.position.z = pz * 0.05;
+      }
+    }
+
+    const cFade = causticFade(depth, turbidity);
+    world.causticPlane.material.opacity = 0.36 * cFade;
+    world.causticPlane.visible = depth < 28;
+
+    world.snowNear.material.opacity = snowNearOpacity(depth, turbidity);
     world.snowNear.material.size = snowNearSize(depth);
-    world.snowFar.material.opacity = snowFarOpacity(depth);
+    world.snowFar.material.opacity = snowFarOpacity(depth, turbidity);
     world.snowFar.material.size = snowFarSize(depth);
 
-    const cFade = causticFade(depth);
-    const mcFade = midCausticFade(depth);
+    const mcFade = midCausticFade(depth, turbidity);
     for (const disc of world.causticGroup.children) {
       const fade = disc.userData.mid ? mcFade : cFade;
       disc.material.opacity = disc.userData.baseOpacity * fade;
       disc.visible = fade > 0.02;
+      // Tint: cyan-white shallow; blue-cyan mid; never warm deep
+      if (!disc.userData.mid) {
+        disc.material.color.setHex(depth < 10 ? 0xe0fff8 : 0xa8e0f0);
+      } else {
+        disc.material.color.setHex(0x88c8e0);
+      }
     }
-    const sFade = shaftFade(depth);
-    const msFade = midShaftFade(depth);
+    const sFade = shaftFade(depth, turbidity);
+    const msFade = midShaftFade(depth, turbidity);
     for (const shaft of world.shaftGroup.children) {
       const fade = shaft.userData.mid ? msFade : sFade;
       shaft.material.opacity = shaft.userData.baseOpacity * fade;
       shaft.visible = fade > 0.015;
+      shaft.material.color.setHex(shaft.userData.mid ? tint.hex : shaftTintAtDepth(Math.min(depth, 8), turbidity).hex);
     }
 
     for (const critter of world.fishGroup.children) {
@@ -153,6 +198,9 @@ export function createAtmosphere(opts) {
     world.causticPlane.position.x = px * 0.15;
     world.causticPlane.position.z = pz * 0.15;
     world.surfaceHalo.rotation.z = time * 0.02;
+    if (world.snellWindow) {
+      world.snellWindow.rotation.z = time * 0.015;
+    }
 
     for (const disc of world.causticGroup.children) {
       const u = disc.userData;
@@ -199,5 +247,16 @@ export function createAtmosphere(opts) {
     world.seabed.position.z = THREE.MathUtils.damp(world.seabed.position.z, pz * 0.2, 0.8, dt);
   }
 
-  return { update, updateFx, world, lights: { hemi, sun, deepFill, shaftLight, midGlow, abyssGlow } };
+  return {
+    update,
+    updateFx,
+    world,
+    setTurbidity,
+    getTurbidity: () => turbidity,
+    lights: { hemi, sun, deepFill, shaftLight, midGlow, abyssGlow },
+  };
+}
+
+function clampTurbidity(value) {
+  return Math.min(1, Math.max(0, Number(value) || 0));
 }
