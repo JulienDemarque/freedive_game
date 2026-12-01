@@ -210,8 +210,8 @@ function poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR) 
   if (along.lengthSq() < 1e-8) along.set(0, 1, 0);
   else along.normalize();
 
-  // Target past the crown so hands stack on the swim-axis centerline.
-  const target = headPos.clone().addScaledVector(along, 0.85);
+  // Target well past the crown so elbows don't droop under the head line.
+  const target = headPos.clone().addScaledVector(along, 1.05);
   aimBonePlusY(armL, target);
   aimBonePlusY(armR, target);
   if (forearmL) aimBonePlusY(forearmL, target);
@@ -342,6 +342,8 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   const footR = byName.get(BONE_MAP.rightFoot);
   const toeL = byName.get(BONE_MAP.leftToe);
   const toeR = byName.get(BONE_MAP.rightToe);
+  const heelL = byName.get(BONE_MAP.leftHeel);
+  const heelR = byName.get(BONE_MAP.rightHeel);
   const headBone = byName.get(BONE_MAP.head) ?? byName.get(BONE_MAP.neck);
 
   styleAsFreediver(model, headBone);
@@ -407,9 +409,9 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   if (shinL && shinR) {
     posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
   }
-  // Collapse foot/toe bones hard — residual ankle mesh reads as a hinge
-  // against the shin-line fairing (skinned weights still follow bone scale).
-  for (const b of [footL, footR, toeL, toeR]) {
+  // Collapse foot/toe/heel bones hard — Rigify heel02.* left twin blobs that
+  // read as ankle hinges even after foot/toe scale (skinned weights follow).
+  for (const b of [footL, footR, toeL, toeR, heelL, heelR]) {
     if (b) b.scale.set(0.001, 0.001, 0.001);
   }
 
@@ -439,8 +441,9 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     new THREE.Vector3()
   );
   shinMount.worldToLocal(ankleMount);
-  // Seat at ankle; calf sleeve on the skinned fin covers residual foot mesh upward.
-  finMount.position.set(0, ankleMount.y, 0);
+  // Seat at the ankle station: continuous calf fairing + thick proximal pocket
+  // swallow residual skinned-foot nodules without a bolted Lathe boot.
+  finMount.position.set(0, ankleMount.y - 0.02, 0);
   // Exact tibia lock: monofin −Y = shin +Y, monofin +X = shin +X (width).
   // Rx(π) — no setFromRotationMatrix polar noise.
   finMount.rotation.set(Math.PI, 0, 0);
@@ -537,6 +540,10 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     // Keep feet pointed on the tibia line every frame (bind can drift).
     if (shinL && shinR) {
       posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
+    }
+    // Re-assert collapse — pose updates must not revive heel02 twin blobs.
+    for (const b of [footL, footR, toeL, toeR, heelL, heelR]) {
+      if (b) b.scale.set(0.001, 0.001, 0.001);
     }
   }
 

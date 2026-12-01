@@ -8,27 +8,39 @@ import * as THREE from "three";
  * Human-readable: pocket→tip ≈ 0.55, tip span ≈ 0.7.
  */
 
-const LEN = 0.55;
-const CALF = 0.12;
-const SEG_U = 30;
-const SEG_V = 16;
+const LEN = 0.6;
+const CALF = 0.28; // long soft sleeve — fairs shin → rubber pocket (no bolted sphere)
+const SEG_U = 40;
+const SEG_V = 20;
+const SHIN_HALF = 0.085; // calf sleeve top — avoid a pinched neck before the pocket
+const POCKET_HALF = 0.18; // one soft rubber envelope over both calves
 
 function halfSpan(t) {
-  if (t < 0.14) return 0.065 + t * 1.0;
-  if (t < 0.4) return 0.2 + (t - 0.14) * 0.5;
-  if (t < 0.78) return 0.33 + (t - 0.4) * 0.18;
+  // Continuous rubber pocket → gradual carbon flare (one surface, no bolted boot).
+  if (t < 0.2) return THREE.MathUtils.lerp(POCKET_HALF, 0.26, t / 0.2);
+  if (t < 0.48) return THREE.MathUtils.lerp(0.26, 0.36, (t - 0.2) / 0.28);
+  if (t < 0.78) return THREE.MathUtils.lerp(0.36, 0.41, (t - 0.48) / 0.3);
   const u = (t - 0.78) / 0.22;
-  return 0.4 - u * 0.025;
+  return 0.41 - u * 0.016;
 }
 
 function thickness(t) {
-  if (t < 0.18) return THREE.MathUtils.lerp(0.05, 0.024, t / 0.18);
-  return Math.max(0.006, 0.024 * (1 - (t - 0.18) * 0.88));
+  // Distinct rubber boot volume, then a clear handoff into thin carbon foil.
+  if (t < 0.2) return THREE.MathUtils.lerp(0.15, 0.1, t / 0.2);
+  if (t < 0.42) return THREE.MathUtils.lerp(0.1, 0.022, (t - 0.2) / 0.22);
+  return Math.max(0.005, 0.022 * (1 - (t - 0.42) * 0.95));
 }
 
 function foilZ(v, thick) {
   const edge = 1 - Math.abs(v);
   return thick * 0.5 * (0.4 + 0.6 * Math.pow(Math.max(edge, 0), 0.55));
+}
+
+/** Elliptical boot cross-section — rounded silhouette from +X side cams. */
+function bootZ(v, thick) {
+  const ee = Math.sqrt(Math.max(0, 1 - v * v));
+  // Keep a full ellipse so side cams read rubber volume, not a plank.
+  return thick * 0.5 * (0.85 * ee + 0.15);
 }
 
 /**
@@ -44,11 +56,11 @@ function centerlineAt(t, midX, tipX) {
   // Smooth traveling bend: proximal locked, amplitude grows toward tip.
   // Displacement is primarily in +Z (blade "up" relative to pocket) so side
   // cameras on +X see the sagittal whip clearly after finMount Rx(π).
-  // Proximal third stays tibia-colinear (reject ankle V-hinge); whip is distal.
-  // Keep tipward length on −Y; bend only in Z so the pocket doesn't foreshorten
-  // into a heel V-hinge.
-  const midW = smooth01(0.32, 0.72, t);
-  const tipW = smooth01(0.55, 1.0, t);
+  // Proximal ~55% stays tibia-colinear (reject ankle V-hinge); whip is distal.
+  // Keep tipward length on −Y; bend only in Z so the pocket doesn't foreshorten.
+  // Morph also hard-locks t<0.3 to rest (see morphMonofinBlade).
+  const midW = smooth01(0.55, 0.88, t);
+  const tipW = smooth01(0.74, 1.0, t);
   const angle = midX * midW + tipX * tipW;
   const arc = t * LEN;
   const z = Math.sin(angle) * arc;
@@ -81,18 +93,30 @@ export function makeMonofinPathGeometry() {
       for (let j = 0; j <= SEG_V; j++) {
         const v = (j / SEG_V) * 2 - 1;
         const t = THREE.MathUtils.clamp(tBlade, 0, 1);
-        const hs = halfSpan(t) * (y > 0 ? 1.3 : 1);
-        const thick =
-          y > 0 ? thickness(0) * (0.7 + 0.3 * (1 - y / CALF)) : thickness(t);
+        let hs;
+        let thick;
+        if (y > 0) {
+          // Fair shin → pocket: narrow at sleeve top, full rubber at ankle (y=0).
+          const blend = 1 - y / CALF;
+          const s = blend * blend * (3 - 2 * blend);
+          hs = THREE.MathUtils.lerp(SHIN_HALF, POCKET_HALF, s);
+          thick = THREE.MathUtils.lerp(0.1, thickness(0), s);
+        } else {
+          hs = halfSpan(t);
+          thick = thickness(t);
+        }
         let spanScale = 1;
         if (t > 0.84 && y <= 0) {
           const u = (t - 0.84) / 0.16;
           const notch = Math.pow(1 - Math.abs(v), 1.8);
           spanScale = 1 - u * 0.28 * (1 - notch);
         }
-        const pocketWiden = t < 0.18 && y <= 0 ? 1.4 : 1;
-        const x = v * hs * spanScale * pocketWiden;
-        const z = zSign * foilZ(v, thick);
+        const x = v * hs * spanScale;
+        const useBoot = y > 0 || t < 0.28;
+        // Mild heel bias — too much made a ventral V-crease under +X cams.
+        const heel = useBoot ? thick * 0.08 * (1 - Math.min(1, t / 0.28)) : 0;
+        const zHalf = useBoot ? bootZ(v, thick) : foilZ(v, thick);
+        const z = zSign * zHalf + heel;
         positions.push(x, y, z);
         uvs.push(i / SEG_U, (v + 1) * 0.5);
         meta.push({
@@ -165,13 +189,20 @@ export function morphMonofinBlade(geometry, midX, tipX) {
   const pos = geometry.getAttribute("position");
   for (let i = 0; i < meta.length; i++) {
     const m = meta[i];
+    // Calf sleeve stays locked to tibia line (rest pose).
     if (m.calf) {
-      // Calf sleeve stays locked to tibia line (rest pose).
+      pos.setXYZ(i, m.xRest, m.yRest, m.zRest);
+      continue;
+    }
+    // Rubber pocket hard-lock, then ease into distal morph — never foreshorten
+    // the boot into an ankle V-hinge when the tip whips.
+    const lock = 1 - smooth01(0.3, 0.48, m.t);
+    if (lock > 0.995) {
       pos.setXYZ(i, m.xRest, m.yRest, m.zRest);
       continue;
     }
     const c = centerlineAt(m.t, midX, tipX);
-    const hs = halfSpan(m.t) * (m.t < 0.18 ? 1.4 : 1);
+    const hs = halfSpan(m.t);
     let spanScale = 1;
     if (m.t > 0.84) {
       const u = (m.t - 0.84) / 0.16;
@@ -179,15 +210,30 @@ export function morphMonofinBlade(geometry, midX, tipX) {
       spanScale = 1 - u * 0.28 * (1 - notch);
     }
     const thick = thickness(m.t);
+    const useBoot = m.t < 0.28;
+    const heel = useBoot ? thick * 0.08 * (1 - m.t / 0.28) : 0;
+    const zHalf = useBoot ? bootZ(m.v, thick) : foilZ(m.v, thick);
     // Local foil frame follows path tangent (rotate X/Z around bend).
     const ca = Math.cos(c.angle);
     const sa = Math.sin(c.angle);
     const x = m.v * hs * spanScale;
-    const zLocal = m.zSign * foilZ(m.v, thick);
+    const zLocal = m.zSign * zHalf + heel;
     // Rotate foil offset in YZ by path angle so thickness stays normal to blade.
     const yOff = -zLocal * sa;
     const zOff = zLocal * ca;
-    pos.setXYZ(i, x, c.y + yOff, c.z + zOff);
+    const mx = x;
+    const my = c.y + yOff;
+    const mz = c.z + zOff;
+    if (lock > 0.001) {
+      pos.setXYZ(
+        i,
+        THREE.MathUtils.lerp(mx, m.xRest, lock),
+        THREE.MathUtils.lerp(my, m.yRest, lock),
+        THREE.MathUtils.lerp(mz, m.zRest, lock)
+      );
+    } else {
+      pos.setXYZ(i, mx, my, mz);
+    }
   }
   pos.needsUpdate = true;
   geometry.computeVertexNormals();
@@ -279,9 +325,10 @@ export function createMonofinMaterials() {
     side: THREE.DoubleSide,
   });
   const bladeMat = new THREE.MeshStandardMaterial({
-    color: 0x1a5560,
-    roughness: 0.3,
-    metalness: 0.38,
+    // Dark rubber base; vertex colors lift tip toward carbon teal.
+    color: 0x0c2430,
+    roughness: 0.55,
+    metalness: 0.08,
     side: THREE.DoubleSide,
     vertexColors: true,
   });
@@ -335,13 +382,21 @@ export function createMonofinAssembly() {
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
     const t = y >= 0 ? 0 : THREE.MathUtils.clamp(-y / LEN, 0, 1);
-    if (t < 0.2 || y > 0) colors.push(0.05, 0.11, 0.15);
-    else {
-      const u = (t - 0.2) / 0.8;
+    // Proximal rubber stays dark; distal lifts toward teal carbon.
+    if (y > 0 || t < 0.24) colors.push(1.05, 1.05, 1.05);
+    else if (t < 0.48) {
+      const u = (t - 0.24) / 0.24;
       colors.push(
-        THREE.MathUtils.lerp(0.06, 0.14, u),
-        THREE.MathUtils.lerp(0.28, 0.42, u),
-        THREE.MathUtils.lerp(0.34, 0.48, u)
+        THREE.MathUtils.lerp(1.05, 1.3, u),
+        THREE.MathUtils.lerp(1.05, 1.8, u),
+        THREE.MathUtils.lerp(1.05, 2.0, u)
+      );
+    } else {
+      const u = (t - 0.48) / 0.52;
+      colors.push(
+        THREE.MathUtils.lerp(1.3, 1.5, u),
+        THREE.MathUtils.lerp(1.8, 2.2, u),
+        THREE.MathUtils.lerp(2.0, 2.4, u)
       );
     }
   }
@@ -350,6 +405,7 @@ export function createMonofinAssembly() {
   const monofin = new THREE.Group();
   monofin.name = "Monofin";
 
+  // Single continuous path-morph mesh: calf fairing + rubber pocket + blade.
   const mesh = new THREE.Mesh(geometry, bladeMat);
   mesh.name = "MonofinBladeSkinned";
   mesh.frustumCulled = false;
@@ -358,7 +414,7 @@ export function createMonofinAssembly() {
   // Camera / joint markers (positions updated by applyFinCurve).
   const mid = new THREE.Group();
   mid.name = "MonofinMid";
-  mid.position.set(0, -0.3, 0);
+  mid.position.set(0, -0.34, 0);
   monofin.add(mid);
 
   const tip = new THREE.Group();
@@ -371,7 +427,7 @@ export function createMonofinAssembly() {
   tip.add(tipEdge);
 
   // Rest pose slight foil.
-  morphMonofinBlade(geometry, 0.08, 0.12);
+  morphMonofinBlade(geometry, 0.05, 0.09);
 
   return {
     monofin,

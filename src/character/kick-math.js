@@ -86,13 +86,13 @@ export const UNDULATION = Object.freeze({
   /** Pocket locked to shin/legs — do not break tibia→proximal colinearity. */
   monofinX: 0,
   /** Rest foil pre-curve so the blade never reads as a flat plate mid-phase. */
-  tipBase: 0.1,
+  tipBase: 0.05,
   /** Mid-blade lag (on top of static pre-curve) — feeds the distal whip. */
-  midOsc: 0.55,
+  midOsc: 0.38,
   /**
-   * Distal stack whip — strong tip curve on the path-morph foil.
+   * Distal stack whip — tip curves after the locked proximal rubber.
    */
-  tipOsc: 1.05,
+  tipOsc: 0.78,
   /** Procedural fallback: armX ≈ −chestX·armCounter + shoulderShift·armFromShoulder */
   armCounter: 1.0,
   armFromShoulder: 1.15,

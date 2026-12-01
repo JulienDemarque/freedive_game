@@ -53,6 +53,9 @@ export const BONE_MAP = {
   rightFoot: "footR",
   leftToe: "toeL",
   rightToe: "toeR",
+  // Rigify heel helpers — must be collapsed with feet or they read as twin ankle blobs.
+  leftHeel: "heel02L",
+  rightHeel: "heel02R",
   leftArm: "upper_armL",
   rightArm: "upper_armR",
   leftShoulder: "shoulderL",
