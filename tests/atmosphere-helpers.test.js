@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  abyssGlowScale,
   audioFilterHz,
   audioVolumeAtDepth,
   causticFade,
+  columnGlowTotal,
   depthBands,
   depthFactor,
   fogColorAtDepth,
   fogDensityAtDepth,
+  lightFloor,
+  midGlowScale,
   midShaftFade,
   placeIdentity,
   shaftFade,
@@ -96,5 +100,20 @@ describe("smoothstep", () => {
     expect(smoothstep(0, 10, -5)).toBe(0);
     expect(smoothstep(0, 10, 15)).toBe(1);
     expect(smoothstep(0, 10, 5)).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe("column glow crossfade (~40 m black-hole guard)", () => {
+  it("keeps mid+abyss glow above a readable floor at 35–45 m", () => {
+    for (const d of [35, 40, 42, 45]) {
+      expect(columnGlowTotal(d)).toBeGreaterThan(0.35);
+    }
+    expect(midGlowScale(40)).toBeGreaterThan(0);
+    expect(abyssGlowScale(40)).toBeGreaterThan(0.25);
+  });
+
+  it("lightFloor never collapses ambient", () => {
+    expect(lightFloor(0.1, 0.28)).toBe(0.28);
+    expect(lightFloor(0.5, 0.28)).toBe(0.5);
   });
 });

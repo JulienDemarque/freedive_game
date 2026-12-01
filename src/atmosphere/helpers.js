@@ -111,3 +111,25 @@ export function placeIdentity(depth) {
   if (depth < 35) return "mid";
   return "deep";
 }
+
+/** Mid-column point-light scale — fades after ~38 m (crossfades into abyss) */
+export function midGlowScale(depth) {
+  const rise = smoothstep(10, 28, depth);
+  const fall = 1 - smoothstep(38, 58, depth);
+  return lerp(0.15, 0.75, rise) * fall;
+}
+
+/** Abyss fill — starts earlier (~28 m) so ~40 m never goes black */
+export function abyssGlowScale(depth) {
+  return smoothstep(28, 48, depth) * 0.7;
+}
+
+/** Keep diver readable: hemi/ambient/exposure never collapse mid-column */
+export function lightFloor(value, floor) {
+  return Math.max(value, floor);
+}
+
+/** Combined mid+abyss glow contribution — used to guard the 35–45 m hole */
+export function columnGlowTotal(depth) {
+  return midGlowScale(depth) + abyssGlowScale(depth);
+}
