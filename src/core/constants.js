@@ -29,4 +29,5 @@ export const DRAG = 1.15;
 export const MAX_SPEED = 12; // TODO retune → ~2.2 (real monofin ≪ 6 m/s)
 export const STEER_RATE = 1.55; // rad/s at full stick
 
-export const CAM_OFFSET = Object.freeze({ x: 0.55, y: 1.15, z: 4.1 });
+/** OTS follow: +Y height over shoulder, +Z distance behind diver (local). */
+export const CAM_OFFSET = Object.freeze({ x: 0.55, y: 1.52, z: 5.2 });
