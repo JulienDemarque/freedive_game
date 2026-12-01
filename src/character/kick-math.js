@@ -6,9 +6,9 @@
  */
 
 /** Sustain between dolphin-kick crests (m/s² along facing at full thrust). */
-export const THRUST_FORCE = 4.2;
+export const THRUST_FORCE = 5.0; // upper game-tuning band — clears surface buoyancy when aimed down
 /** Crest shove before PULSE_SPEED_SCALE (short bump, not a jet). */
-export const KICK_IMPULSE = 2.8;
+export const KICK_IMPULSE = 3.2;
 /** Phase lag where the monofin blade crest fires (matches undulation). */
 export const MONOFIN_CREST_LAG = 1.55;
 /** Thrust above this applies sustain + crest logic. */

@@ -171,8 +171,12 @@ export function createMonofinDiver() {
   blade.scale.set(1.05, 1, 1.15);
   monofin.add(blade);
 
-  const tip = new THREE.Mesh(
-    new THREE.BoxGeometry(1.35, 0.018, 0.12),
+  // Trailing-edge tip joint (narrow — avoid the old 1.35-wide plate across the thighs)
+  const tip = new THREE.Group();
+  tip.position.set(0, -0.02, -0.52);
+  monofin.add(tip);
+  const tipEdge = new THREE.Mesh(
+    new THREE.BoxGeometry(0.72, 0.012, 0.05),
     new THREE.MeshStandardMaterial({
       color: 0x2a6a78,
       roughness: 0.45,
@@ -180,9 +184,8 @@ export function createMonofinDiver() {
       side: THREE.DoubleSide,
     })
   );
-  tip.position.set(0, -0.02, -0.55);
-  tip.rotation.x = 0.15;
-  monofin.add(tip);
+  tipEdge.position.set(0, 0, -0.08);
+  tip.add(tipEdge);
 
   root.position.set(0, -1.2, 0);
 
