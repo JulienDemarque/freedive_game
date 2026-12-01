@@ -274,6 +274,29 @@ body.thrusting #touch-hint {
   animation: none;
 }
 
+#mute-btn {
+  pointer-events: auto;
+  position: absolute;
+  right: 14px;
+  bottom: calc(168px + env(safe-area-inset-bottom));
+  margin: 0;
+  width: auto;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  background: var(--hud);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+}
+
+#mute-btn:active {
+  transform: scale(0.97);
+}
+
 #controls {
   position: absolute;
   left: 0;
