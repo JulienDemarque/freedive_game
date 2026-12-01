@@ -130,12 +130,13 @@ export function createWorld(opts) {
   column.position.y = -66;
   waterGroup.add(column);
 
+  // Dim TIR “blanket” outside Snell’s window (not a full bright sky plane)
   const surface = new THREE.Mesh(
     new THREE.CircleGeometry(52, 72),
     new THREE.MeshBasicMaterial({
-      color: 0xd8fff8,
+      color: 0x0a2838,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.22,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
@@ -147,9 +148,9 @@ export function createWorld(opts) {
   const surfaceHalo = new THREE.Mesh(
     new THREE.RingGeometry(6, 28, 64),
     new THREE.MeshBasicMaterial({
-      color: 0xe8fff8,
+      color: 0xc8f0f8,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.1,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -158,6 +159,39 @@ export function createWorld(opts) {
   surfaceHalo.rotation.x = -Math.PI / 2;
   surfaceHalo.position.y = surfaceY + 0.02;
   scene.add(surfaceHalo);
+
+  // Cheap Snell’s window: ~97° sky disc (radius scaled in atmosphere.update)
+  const snellBaseRadius = 4;
+  const snellWindow = new THREE.Mesh(
+    new THREE.CircleGeometry(snellBaseRadius, 48),
+    new THREE.MeshBasicMaterial({
+      color: 0xd8f4ff,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  snellWindow.rotation.x = -Math.PI / 2;
+  snellWindow.position.y = surfaceY + 0.06;
+  snellWindow.userData = { baseRadius: snellBaseRadius };
+  scene.add(snellWindow);
+
+  // Dark TIR ring just outside the window (blanket cue)
+  const snellBlanket = new THREE.Mesh(
+    new THREE.RingGeometry(snellBaseRadius * 0.95, snellBaseRadius * 2.4, 48),
+    new THREE.MeshBasicMaterial({
+      color: 0x041018,
+      transparent: true,
+      opacity: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  snellBlanket.rotation.x = -Math.PI / 2;
+  snellBlanket.position.y = surfaceY + 0.05;
+  scene.add(snellBlanket);
 
   const causticTex = makeCausticTexture();
   const causticPlane = new THREE.Mesh(
@@ -183,9 +217,9 @@ export function createWorld(opts) {
     const disc = new THREE.Mesh(
       new THREE.CircleGeometry(r, 22),
       new THREE.MeshBasicMaterial({
-        color: deepish ? 0xb8e8d8 : 0xf0ffe0,
+        color: deepish ? 0x88c8e0 : 0xe0fff8,
         transparent: true,
-        opacity: (deepish ? 0.04 : 0.07) + Math.random() * 0.055,
+        opacity: (deepish ? 0.035 : 0.065) + Math.random() * 0.05,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       })
@@ -237,8 +271,8 @@ export function createWorld(opts) {
       botR: 1.1 + Math.random() * 1.8,
       y: -h * 0.38,
       spread: 18,
-      opacity: 0.055 + Math.random() * 0.05,
-      color: 0xf2ffe8,
+      opacity: 0.05 + Math.random() * 0.045,
+      color: 0xe8fff8,
       mid: false,
     });
   }
@@ -250,8 +284,8 @@ export function createWorld(opts) {
       botR: 0.65 + Math.random() * 0.85,
       y: -18 - Math.random() * 14 - h * 0.3,
       spread: 14,
-      opacity: 0.022 + Math.random() * 0.02,
-      color: 0x88c0d0,
+      opacity: 0.018 + Math.random() * 0.016,
+      color: 0x6ab0c8,
       mid: true,
     });
   }
@@ -470,6 +504,8 @@ export function createWorld(opts) {
   return {
     surface,
     surfaceHalo,
+    snellWindow,
+    snellBlanket,
     causticTex,
     causticPlane,
     causticGroup,
