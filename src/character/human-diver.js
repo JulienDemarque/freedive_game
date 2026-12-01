@@ -137,6 +137,57 @@ function poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR) 
 }
 
 /**
+ * Point the feet (plantarflex) into the monofin: foot +Y continues the shin
+ * long axis past the ankle, then toes continue the foot — no standing ~90°
+ * dorsiflex / neutral ankle.
+ * @param {THREE.Object3D} shinL
+ * @param {THREE.Object3D} shinR
+ * @param {THREE.Object3D} footL
+ * @param {THREE.Object3D} footR
+ * @param {THREE.Object3D | null} [toeL]
+ * @param {THREE.Object3D | null} [toeR]
+ */
+export function posePointedFeet(shinL, shinR, footL, footR, toeL = null, toeR = null) {
+  plantarflexFoot(footL, shinL);
+  plantarflexFoot(footR, shinR);
+  if (toeL) aimAlongParentPlusY(toeL, footL, 0.2);
+  if (toeR) aimAlongParentPlusY(toeR, footR, 0.2);
+}
+
+/**
+ * Aim foot +Y along shin +Y (toes away from knee = plantarflexion).
+ * @param {THREE.Object3D} foot
+ * @param {THREE.Object3D} shin
+ */
+function plantarflexFoot(foot, shin) {
+  if (!foot || !shin) return;
+  shin.updateWorldMatrix(true, false);
+  foot.updateWorldMatrix(true, false);
+  const ankle = foot.getWorldPosition(new THREE.Vector3());
+  const shinDir = new THREE.Vector3(0, 1, 0)
+    .applyQuaternion(shin.getWorldQuaternion(new THREE.Quaternion()))
+    .normalize();
+  aimBonePlusY(foot, ankle.addScaledVector(shinDir, 0.35));
+}
+
+/**
+ * Aim a child bone +Y along its parent's +Y (toe line after plantarflex).
+ * @param {THREE.Object3D} bone
+ * @param {THREE.Object3D} parentBone
+ * @param {number} ahead
+ */
+function aimAlongParentPlusY(bone, parentBone, ahead) {
+  if (!bone || !parentBone) return;
+  parentBone.updateWorldMatrix(true, false);
+  bone.updateWorldMatrix(true, false);
+  const origin = bone.getWorldPosition(new THREE.Vector3());
+  const dir = new THREE.Vector3(0, 1, 0)
+    .applyQuaternion(parentBone.getWorldQuaternion(new THREE.Quaternion()))
+    .normalize();
+  aimBonePlusY(bone, origin.addScaledVector(dir, ahead));
+}
+
+/**
  * Load the CC0 male base GLB, attach Depth monofin, map bones to kick-math joints.
  *
  * Axis contract (same as procedural diver):
@@ -199,8 +250,12 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   const armR = byName.get(BONE_MAP.rightArm);
   const forearmL = byName.get(BONE_MAP.leftForearm);
   const forearmR = byName.get(BONE_MAP.rightForearm);
+  const shinL = byName.get(BONE_MAP.leftShin);
+  const shinR = byName.get(BONE_MAP.rightShin);
   const footL = byName.get(BONE_MAP.leftFoot);
   const footR = byName.get(BONE_MAP.rightFoot);
+  const toeL = byName.get(BONE_MAP.leftToe);
+  const toeR = byName.get(BONE_MAP.rightToe);
   const headBone = byName.get(BONE_MAP.head) ?? byName.get(BONE_MAP.neck);
 
   styleAsFreediver(model, headBone);
@@ -220,16 +275,21 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   // Slight lateral fill — the CC0 base is very lean at 1.8k tris
   model.scale.set(1.12, 1.0, 1.08);
 
-  // Must update matrices after facingFix + scale before aiming arms / placing fin.
+  // Must update matrices after facingFix + scale before aiming arms / feet / fin.
   facingFix.updateMatrixWorld(true);
 
   poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR);
 
+  // Plantarflex into the monofin (bind pose is standing ~90° ankle).
+  if (shinL && shinR) {
+    posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
+  }
+
   // Monofin on thighL (same bone kick drives as `legs`) so the blade follows
-  // dolphin undulation with the feet. NOT on foot bones (plantar axes bent the
-  // blade in front) and NOT on facingFix/hips alone (fin detached when thighs
-  // kicked). Rigify thigh +Y points toward the knee/foot; blade mesh extends
-  // local −Y, so flip the mount π about X to continue past the soles.
+  // dolphin undulation with the pointed feet. Foot bones now align with the
+  // shin long axis, so the pocket sits on the toes and the blade continues
+  // past them. Rigify thigh +Y → knee/foot; blade mesh extends local −Y, so
+  // flip the mount π about X to trail past the pointed soles.
   const { monofin, tip } = createMonofinAssembly();
   const finMount = new THREE.Group();
   finMount.name = "FinMount";
@@ -237,13 +297,23 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   facingFix.updateMatrixWorld(true);
   footL.updateWorldMatrix(true, false);
   footR.updateWorldMatrix(true, false);
+  if (toeL) toeL.updateWorldMatrix(true, false);
+  if (toeR) toeR.updateWorldMatrix(true, false);
   thighL.updateWorldMatrix(true, false);
-  const footMid = new THREE.Vector3()
-    .addVectors(footL.getWorldPosition(new THREE.Vector3()), footR.getWorldPosition(new THREE.Vector3()))
-    .multiplyScalar(0.5);
-  thighL.worldToLocal(footMid);
-  // Thigh +Y toward knee/foot — place past soles, then flip so blade −Y continues that way.
-  finMount.position.set(footMid.x, footMid.y + 0.1, footMid.z);
+
+  const tipL = (toeL ?? footL).getWorldPosition(new THREE.Vector3());
+  const tipR = (toeR ?? footR).getWorldPosition(new THREE.Vector3());
+  const ankleL = footL.getWorldPosition(new THREE.Vector3());
+  const ankleR = footR.getWorldPosition(new THREE.Vector3());
+  // Pocket center: midway ankles→toes so the capsule wraps pointed feet.
+  const pocketMid = new THREE.Vector3()
+    .addVectors(tipL, tipR)
+    .add(ankleL)
+    .add(ankleR)
+    .multiplyScalar(0.25);
+  thighL.worldToLocal(pocketMid);
+  // Slightly past toes along thigh +Y, then flip so blade −Y continues that way.
+  finMount.position.set(pocketMid.x, pocketMid.y + 0.06, pocketMid.z);
   finMount.rotation.x = Math.PI;
   thighL.add(finMount);
   finMount.add(monofin);

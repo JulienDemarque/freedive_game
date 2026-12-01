@@ -1,6 +1,6 @@
 /** Character package — human GLB (CC0) + Depth monofin + dolphin-kick. */
 export { createMonofinDiver, createDiver } from "./diver.js";
-export { createHumanMonofinDiver, aimBonePlusY } from "./human-diver.js";
+export { createHumanMonofinDiver, aimBonePlusY, posePointedFeet } from "./human-diver.js";
 export { HUMAN_ASSET, HUMAN_GLB_URL, BONE_MAP, FACING_YAW_FIX, kickBoneNames } from "./bone-map.js";
 export {
   applyDiverOrientation,

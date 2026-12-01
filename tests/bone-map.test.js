@@ -36,8 +36,14 @@ describe("BONE_MAP / kickBoneNames", () => {
     expect(names.rightThigh).toBe("thighR");
     expect(names.leftArm).toBe("upper_armL");
     expect(names.rightArm).toBe("upper_armR");
+    expect(names.leftFoot).toBe("footL");
+    expect(names.rightFoot).toBe("footR");
+    expect(BONE_MAP.leftToe).toBe("toeL");
+    expect(BONE_MAP.rightToe).toBe("toeR");
+    expect(BONE_MAP.leftShin).toBe("shinL");
     expect(sanitizeBoneName("spine.002")).toBe("spine002");
     expect(sanitizeBoneName("thigh.L")).toBe("thighL");
+    expect(sanitizeBoneName("toe.L")).toBe("toeL");
   });
 
   it("resolveBone reads Map or plain object and sanitizes", () => {
