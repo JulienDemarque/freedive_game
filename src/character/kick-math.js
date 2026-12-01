@@ -123,7 +123,7 @@ export function undulationSample(phase, amp) {
     legsX: Math.sin(phase - 1.05) * amp * 0.85,
     monofinX: Math.sin(phase - MONOFIN_CREST_LAG) * amp * 1.25,
     tipX: 0.15 + Math.sin(phase - 1.85) * amp * 0.55,
-    armX: Math.sin(phase + 0.3) * amp * 0.06,
-    armZ: 0.04 + Math.sin(phase) * amp * 0.03,
+    armX: Math.sin(phase + 0.3) * amp * 0.04,
+    armZ: 0.015 + Math.sin(phase) * amp * 0.015,
   };
 }

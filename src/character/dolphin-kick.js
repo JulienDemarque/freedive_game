@@ -20,6 +20,12 @@ export {
 
 /**
  * Apply yaw/pitch + subtle wave roll on the diver root.
+ *
+ * Mesh swim-pose faces local −Z (head lead / fin trail). Locomotion and the
+ * OTS camera use the same forward via (0,0,-1).applyQuaternion(root).
+ *
+ * Game `pitch` is stored positive = nose-down (ArrowDown / dive). Three.js
+ * rotX is the opposite for a −Z-forward body, so we apply −pitch here.
  * @param {THREE.Object3D} root
  * @param {{ yaw: number, pitch: number, kickPhase: number }} state
  * @param {number} thrust
@@ -27,7 +33,7 @@ export {
 export function applyDiverOrientation(root, state, thrust) {
   root.rotation.order = "YXZ";
   root.rotation.y = state.yaw;
-  root.rotation.x = state.pitch;
+  root.rotation.x = -state.pitch;
   const wave = Math.sin(state.kickPhase);
   root.rotation.z = wave * (0.02 + thrust * 0.05);
 }
