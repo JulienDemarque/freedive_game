@@ -7,7 +7,6 @@ import {
   updateDolphinKick,
   updateIdleFlutter,
   softCapSpeed,
-  MAX_SPEED as MONOFIN_MAX_SPEED,
 } from "./src/character/index.js";
 import {
   SURFACE_Y,
@@ -320,8 +319,9 @@ function updatePhysics(dt) {
 
   getForward(forward);
 
-  // Character owns monofin thrust (dolphin-kick sustain + crest pulses).
-  // Core integrateVelocity still applies buoyancy / freefall / drag (thrust: 0).
+  // Speed authority = character only (conflict-triage): kick thrust + softCapSpeed.
+  // Core integrateVelocity keeps buoyancy / freefall / drag; thrust:0 so hot
+  // THRUST_FORCE=14 / MAX_SPEED=12 in src/core are not the monofin path.
   kickAccel.set(0, 0, 0);
   applyKickThrust({
     state,
@@ -342,13 +342,11 @@ function updatePhysics(dt) {
     tmp,
   });
 
-  // Soft-cap to game-tuning.md (cruise ~1.2, MAX_SPEED 2.2)
+  // game-tuning.md: cruise ~1.2, MAX_SPEED 2.2 — single soft-cap (not also retuning core)
   const rawSpeed = state.velocity.length();
   const capped = softCapSpeed(rawSpeed);
   if (rawSpeed > capped && rawSpeed > 1e-6) {
     state.velocity.multiplyScalar(capped / rawSpeed);
-  } else if (rawSpeed > MONOFIN_MAX_SPEED) {
-    state.velocity.setLength(MONOFIN_MAX_SPEED);
   }
 
   diver.position.addScaledVector(state.velocity, dt);
