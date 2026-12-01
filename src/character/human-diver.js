@@ -1,19 +1,38 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { BONE_MAP, HUMAN_GLB_URL, resolveBone } from "./bone-map.js";
+import { BONE_MAP, FACING_YAW_FIX, HUMAN_GLB_URL, resolveBone } from "./bone-map.js";
 import { createMonofinAssembly } from "./monofin-mesh.js";
 import { offsetJoint, syncedJoint } from "./joint-proxy.js";
 
-/** Streamline: arms raised past the head along +Y (Rigify upper_arm local). */
-const ARM_STREAMLINE = {
-  left: { x: -0.15, y: 0.05, z: 1.35 },
-  right: { x: -0.15, y: -0.05, z: -1.35 },
-};
+export { FACING_YAW_FIX };
 
-const FOREARM_STREAMLINE = {
-  left: { x: -0.05, y: 0, z: 0.08 },
-  right: { x: -0.05, y: 0, z: -0.08 },
-};
+const _v0 = new THREE.Vector3();
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _qParent = new THREE.Quaternion();
+const _qWorld = new THREE.Quaternion();
+const _qLocal = new THREE.Quaternion();
+const _mRot = new THREE.Matrix4();
+const _up = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Aim a Rigify-style bone so its local +Y points at a world-space target.
+ * @param {THREE.Object3D} bone
+ * @param {THREE.Vector3} worldTarget
+ */
+export function aimBonePlusY(bone, worldTarget) {
+  if (!bone?.parent) return;
+  bone.parent.updateWorldMatrix(true, false);
+  bone.getWorldPosition(_v0);
+  _v1.copy(worldTarget).sub(_v0);
+  if (_v1.lengthSq() < 1e-8) return;
+  _v1.normalize();
+
+  bone.parent.getWorldQuaternion(_qParent);
+  _qWorld.setFromUnitVectors(_up, _v1);
+  _qLocal.copy(_qParent).invert().multiply(_qWorld);
+  bone.quaternion.copy(_qLocal);
+}
 
 /**
  * Index every named Object3D under `root`.
@@ -34,7 +53,6 @@ function indexNames(root) {
  * @param {THREE.Object3D | null} headBone
  */
 function styleAsFreediver(body, headBone) {
-  // Slightly teal-lifted suit so the hero reads against dark rock at OTS range.
   const suit = new THREE.MeshStandardMaterial({
     color: 0x1a4a58,
     roughness: 0.48,
@@ -50,7 +68,6 @@ function styleAsFreediver(body, headBone) {
     if (!obj.isMesh && !obj.isSkinnedMesh) return;
     obj.castShadow = false;
     obj.receiveShadow = false;
-    // Single material: hooded suit. Face disk + mask are added on the head bone.
     obj.material = suit;
     obj.frustumCulled = true;
   });
@@ -68,28 +85,55 @@ function styleAsFreediver(body, headBone) {
       transparent: true,
       opacity: 0.55,
     });
-    // Head bone local: +Y along skull tip, face typically −Z in Rigify after metarig.
+    // Face sits on local +Z for this Rigify head after facingFix (−Z is occiput).
     const mask = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.055, 0.07), maskFrame);
-    mask.position.set(0, 0.06, -0.09);
+    mask.position.set(0, 0.06, 0.09);
     headBone.add(mask);
     const lens = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.035, 0.025), lensMat);
-    lens.position.set(0, 0.06, -0.12);
+    lens.position.set(0, 0.06, 0.12);
     headBone.add(lens);
 
-    // Soft hood volume for silhouette at OTS distance
     const hood = new THREE.Mesh(
       new THREE.SphereGeometry(0.1, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
       suit
     );
-    hood.position.set(0, 0.05, 0.01);
+    hood.position.set(0, 0.05, -0.02);
     headBone.add(hood);
 
-    // Tiny face skin disk so the head doesn't read as a blank suit ball
     const face = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), skin);
-    face.position.set(0, 0.04, -0.07);
+    face.position.set(0, 0.04, 0.07);
     face.scale.set(1.1, 0.85, 0.55);
     headBone.add(face);
   }
+}
+
+/**
+ * Freedive streamline: arms along the torso long axis, hands past the head
+ * (not a T-pose / forward reach).
+ * @param {THREE.Object3D} hipsBone
+ * @param {THREE.Object3D} headBone
+ * @param {THREE.Object3D} armL
+ * @param {THREE.Object3D} armR
+ * @param {THREE.Object3D | null} forearmL
+ * @param {THREE.Object3D | null} forearmR
+ */
+function poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR) {
+  hipsBone.updateWorldMatrix(true, false);
+  headBone.updateWorldMatrix(true, false);
+
+  const hipPos = hipsBone.getWorldPosition(_v0);
+  const headPos = headBone.getWorldPosition(_v1);
+  // Spine axis toward the head (anatomical +Y after facing fix).
+  const along = _v2.copy(headPos).sub(hipPos);
+  if (along.lengthSq() < 1e-8) along.set(0, 1, 0);
+  else along.normalize();
+
+  // Target past the crown so hands stack overhead on the centerline.
+  const target = headPos.clone().addScaledVector(along, 0.65);
+  aimBonePlusY(armL, target);
+  aimBonePlusY(armR, target);
+  if (forearmL) aimBonePlusY(forearmL, target);
+  if (forearmR) aimBonePlusY(forearmR, target);
 }
 
 /**
@@ -120,9 +164,15 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   swimPose.position.z = -0.35;
   root.add(swimPose);
 
+  // Cancel metarig +90° Y so face is anatomical −Z before the swim-pose tilt.
+  const facingFix = new THREE.Group();
+  facingFix.name = "FacingFix";
+  facingFix.rotation.y = FACING_YAW_FIX;
+  swimPose.add(facingFix);
+
   const model = gltf.scene;
   model.name = "MaleBase";
-  swimPose.add(model);
+  facingFix.add(model);
 
   const byName = indexNames(model);
   const required = [
@@ -155,7 +205,6 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
 
   styleAsFreediver(model, headBone);
 
-  // Weight-belt accent at the hips for OTS silhouette break
   if (hipsBone) {
     const accent = new THREE.MeshStandardMaterial({
       color: 0x2ec4b6,
@@ -171,34 +220,35 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   // Slight lateral fill — the CC0 base is very lean at 1.8k tris
   model.scale.set(1.12, 1.0, 1.08);
 
-  // Streamline forearms toward centerline (hands meet overhead)
-  if (forearmL) {
-    forearmL.rotation.x = FOREARM_STREAMLINE.left.x;
-    forearmL.rotation.z = FOREARM_STREAMLINE.left.z;
-  }
-  if (forearmR) {
-    forearmR.rotation.x = FOREARM_STREAMLINE.right.x;
-    forearmR.rotation.z = FOREARM_STREAMLINE.right.z;
-  }
+  // Must update matrices after facingFix + scale before aiming arms / placing fin.
+  facingFix.updateMatrixWorld(true);
 
-  // Monofin between the feet, parented to left foot and centered
+  poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR);
+
+  // Monofin on thighL (same bone kick drives as `legs`) so the blade follows
+  // dolphin undulation with the feet. NOT on foot bones (plantar axes bent the
+  // blade in front) and NOT on facingFix/hips alone (fin detached when thighs
+  // kicked). Rigify thigh +Y points toward the knee/foot; blade mesh extends
+  // local −Y, so flip the mount π about X to continue past the soles.
   const { monofin, tip } = createMonofinAssembly();
-  // Foot bone local: +Y toward toes along shin→foot chain after Rigify rest.
-  // Place pocket just past the soles, blade continuing −Y anatomical (trail after swim pose).
-  monofin.position.set(0, 0.06, 0);
-  // Average lateral offset: pull toward midline from left foot
-  if (footR && footL) {
-    footL.updateWorldMatrix(true, false);
-    footR.updateWorldMatrix(true, false);
-    // Parent under left foot; shift toward right foot in left-foot local space
-    const rightLocal = footL.worldToLocal(footR.getWorldPosition(new THREE.Vector3()));
-    monofin.position.x = rightLocal.x * 0.5;
-  }
-  footL.add(monofin);
+  const finMount = new THREE.Group();
+  finMount.name = "FinMount";
 
-  // Kick joints: spine bones get small absolute undulation from bind.
-  // Capture current Euler as base (post-GLTF load), then offsetJoint treats
-  // kick writes as deltas — keeps bind spine curvature.
+  facingFix.updateMatrixWorld(true);
+  footL.updateWorldMatrix(true, false);
+  footR.updateWorldMatrix(true, false);
+  thighL.updateWorldMatrix(true, false);
+  const footMid = new THREE.Vector3()
+    .addVectors(footL.getWorldPosition(new THREE.Vector3()), footR.getWorldPosition(new THREE.Vector3()))
+    .multiplyScalar(0.5);
+  thighL.worldToLocal(footMid);
+  // Thigh +Y toward knee/foot — place past soles, then flip so blade −Y continues that way.
+  finMount.position.set(footMid.x, footMid.y + 0.1, footMid.z);
+  finMount.rotation.x = Math.PI;
+  thighL.add(finMount);
+  finMount.add(monofin);
+
+  // Kick joints: capture post-streamline Euler as base; kick writes deltas.
   const hips = offsetJoint(hipsBone, {
     x: hipsBone.rotation.x,
     y: hipsBone.rotation.y,
@@ -213,8 +263,21 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     { x: thighL.rotation.x, y: thighL.rotation.y, z: thighL.rotation.z },
     { x: thighR.rotation.x, y: thighR.rotation.y, z: thighR.rotation.z },
   ]);
-  const leftArm = offsetJoint(armL, ARM_STREAMLINE.left);
-  const rightArm = offsetJoint(armR, ARM_STREAMLINE.right);
+  const leftArm = offsetJoint(armL, {
+    x: armL.rotation.x,
+    y: armL.rotation.y,
+    z: armL.rotation.z,
+  });
+  const rightArm = offsetJoint(armR, {
+    x: armR.rotation.x,
+    y: armR.rotation.y,
+    z: armR.rotation.z,
+  });
+
+  // finMount.rotation.x = π flips local X sense — invert kick writes so the
+  // blade whips as a trailing crest, not folding up toward the torso.
+  const monofinJoint = invertXJoint(monofin);
+  const tipJoint = invertXJoint(tip);
 
   root.position.set(0, -1.2, 0);
 
@@ -224,11 +287,37 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
       chest,
       hips,
       legs,
-      monofin,
-      tip,
+      monofin: monofinJoint,
+      tip: tipJoint,
       leftArm,
       rightArm,
     },
     source: "human-glb",
+  };
+}
+
+/** Proxy that negates rotation.x writes (for π-flipped fin mounts). */
+function invertXJoint(obj) {
+  return {
+    rotation: {
+      get x() {
+        return -obj.rotation.x;
+      },
+      set x(v) {
+        obj.rotation.x = -v;
+      },
+      get y() {
+        return obj.rotation.y;
+      },
+      set y(v) {
+        obj.rotation.y = v;
+      },
+      get z() {
+        return obj.rotation.z;
+      },
+      set z(v) {
+        obj.rotation.z = v;
+      },
+    },
   };
 }

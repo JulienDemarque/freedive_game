@@ -11,6 +11,14 @@
 
 export const HUMAN_GLB_URL = "./assets/character/male-base.glb";
 
+/**
+ * Male-base `metarig` ships with +90° Y (glTF face +Z → −X). Add another
+ * +90° Y on a wrapper (do not edit the bone — preserves skin binds) so face
+ * lands on anatomical −Z. swimPose −π/2 then maps face → −Y (prone / back up)
+ * and head +Y → root −Z swim aim — matching the procedural diver contract.
+ */
+export const FACING_YAW_FIX = Math.PI / 2;
+
 export const HUMAN_ASSET = {
   title: "Male Base Mesh",
   author: "orange-juice-games",

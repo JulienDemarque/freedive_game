@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Depth — diver pose preview</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #041820; color: #cfe; font: 14px/1.3 system-ui, sans-serif; }
+    #grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; height: 100%; gap: 2px; }
+    .cell { position: relative; background: #062a36; overflow: hidden; }
+    canvas { width: 100% !important; height: 100% !important; display: block; }
+    .label {
+      position: absolute; left: 10px; top: 8px; z-index: 2;
+      background: rgba(0,0,0,.45); padding: 4px 8px; border-radius: 4px;
+      letter-spacing: .04em; text-transform: uppercase; font-size: 11px;
+    }
+    #status { position: fixed; right: 12px; bottom: 10px; z-index: 3; opacity: .8; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="grid">
+    <div class="cell" id="c-side"><div class="label">Side (X)</div></div>
+    <div class="cell" id="c-ots"><div class="label">OTS / swim −Z</div></div>
+    <div class="cell" id="c-top"><div class="label">Top-ish</div></div>
+    <div class="cell" id="c-dive"><div class="label">Dive pitch</div></div>
+  </div>
+  <div id="status">loading…</div>
+  <script type="module">
+    import * as THREE from "three";
+    import { createDiver, applyDiverOrientation, updateDolphinKick } from "./src/character/index.js";
+
+    const status = document.getElementById("status");
+    const created = await createDiver();
+    status.textContent = `source=${created.source}`;
+
+    const views = [
+      {
+        id: "c-side",
+        // Side: look from +X so we see head (−Z) left/right and fin (+Z) opposite
+        cam: (diver) => {
+          const p = diver.position.clone();
+          return { pos: new THREE.Vector3(p.x + 3.2, p.y + 0.4, p.z), look: p.clone().add(new THREE.Vector3(0, 0.1, 0)) };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.15; },
+        kick: false,
+      },
+      {
+        id: "c-ots",
+        cam: (diver) => {
+          const p = diver.position.clone();
+          // Behind (+Z) looking toward −Z swim direction
+          return { pos: new THREE.Vector3(p.x + 0.6, p.y + 1.1, p.z + 3.0), look: p.clone().add(new THREE.Vector3(0, 0.2, -1.2)) };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.2; },
+        kick: false,
+      },
+      {
+        id: "c-top",
+        cam: (diver) => {
+          const p = diver.position.clone();
+          return { pos: new THREE.Vector3(p.x, p.y + 3.4, p.z + 0.8), look: p.clone() };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.1; },
+        kick: false,
+      },
+      {
+        id: "c-dive",
+        cam: (diver) => {
+          const p = diver.position.clone();
+          return { pos: new THREE.Vector3(p.x + 2.4, p.y + 1.6, p.z + 2.2), look: p.clone() };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 1.05; },
+        kick: true,
+      },
+    ];
+
+    const water = 0x1a5a68;
+    const cells = views.map((v) => {
+      const host = document.getElementById(v.id);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setClearColor(water, 1);
+      host.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.add(new THREE.AmbientLight(0xb8e0ef, 0.7));
+      const key = new THREE.DirectionalLight(0xffffff, 1.1);
+      key.position.set(2, 4, 3);
+      scene.add(key);
+      const fill = new THREE.DirectionalLight(0x88ccee, 0.45);
+      fill.position.set(-3, 1, -2);
+      scene.add(fill);
+
+      // Clone hierarchy by re-using same root only in one scene — instead add a helper axes + duplicate via clone
+      // We can't share one Object3D across scenes. Re-load is heavy; use one diver and reparent each frame.
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+
+      const grid = new THREE.GridHelper(6, 12, 0x2a6a78, 0x143642);
+      grid.rotation.x = Math.PI / 2; // XY wall? keep as floor in world Y for reference of "up"
+      // Actually swim space: up is +Y on root after orientation. Keep default XZ grid as "back plane" cue:
+      const floor = new THREE.GridHelper(6, 12, 0x2ec4b6, 0x0e3038);
+      floor.position.y = -2.2;
+      scene.add(floor);
+
+      // Forward (−Z) + up (+Y) markers at diver rest position
+      const fwd = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1.2, 0), 1.6, 0xff6688);
+      scene.add(fwd);
+      const up = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1.2, 0), 0.9, 0x66ffaa);
+      scene.add(up);
+      // Body-axis debug (updated each frame): feet→head should align with −Z when pitch≈0
+      const bodyAxis = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1.2, 0), 1.2, 0xffee55);
+      bodyAxis.name = "bodyAxis";
+      scene.add(bodyAxis);
+
+      return { ...v, host, renderer, scene, camera, floor };
+    });
+
+    // Single diver instance — reparent into the active cell's scene each draw
+    const diver = created.root;
+    const joints = created.joints;
+    const state = {
+      yaw: 0,
+      pitch: 0.2,
+      kickPhase: 0,
+      velocity: new THREE.Vector3(0, 0, -1.2),
+      lastKickCrest: -1,
+    };
+
+    function resize() {
+      for (const c of cells) {
+        const w = c.host.clientWidth;
+        const h = c.host.clientHeight;
+        c.renderer.setSize(w, h, false);
+        c.camera.aspect = w / Math.max(h, 1);
+        c.camera.updateProjectionMatrix();
+      }
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    let t = 0;
+    function frame(now) {
+      const dt = Math.min(0.05, (now - (frame.prev || now)) / 1000);
+      frame.prev = now;
+      t += dt;
+
+      for (const c of cells) {
+        c.setup(state);
+        applyDiverOrientation(diver, state, c.kick ? 0.85 : 0.15);
+        if (c.kick) {
+          state.kickPhase = t * 2.4;
+          updateDolphinKick(joints, state, 0.9, dt);
+        } else {
+          // Rest pose — leave streamline bases (do not write kick deltas).
+          joints.chest.rotation.x = 0;
+          joints.hips.rotation.x = 0;
+          joints.legs.rotation.x = 0;
+          joints.monofin.rotation.x = 0;
+          joints.tip.rotation.x = 0;
+          joints.leftArm.rotation.x = 0;
+          joints.rightArm.rotation.x = 0;
+          joints.leftArm.rotation.z = 0;
+          joints.rightArm.rotation.z = 0;
+        }
+
+        if (diver.parent) diver.parent.remove(diver);
+        c.scene.add(diver);
+
+        // Feet→head body axis (yellow) should match pink −Z forward when pitch is small
+        const head = diver.getObjectByName("spine005");
+        const foot = diver.getObjectByName("footL");
+        const axisHelper = c.scene.getObjectByName("bodyAxis");
+        if (head && foot && axisHelper) {
+          const hp = head.getWorldPosition(new THREE.Vector3());
+          const fp = foot.getWorldPosition(new THREE.Vector3());
+          const dir = hp.clone().sub(fp).normalize();
+          axisHelper.position.copy(fp);
+          axisHelper.setDirection(dir.lengthSq() > 0.5 ? dir : new THREE.Vector3(0, 0, -1));
+          axisHelper.setLength(hp.distanceTo(fp), 0.12, 0.08);
+        }
+
+        const { pos, look } = c.cam(diver);
+        c.camera.position.copy(pos);
+        c.camera.lookAt(look);
+        c.renderer.render(c.scene, c.camera);
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
