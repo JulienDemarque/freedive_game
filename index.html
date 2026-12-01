@@ -26,14 +26,26 @@
 
     <div id="hud">
       <div id="top-bar">
-        <div class="meter" aria-label="Breath">
-          <span class="meter-label">O₂</span>
-          <div class="meter-track"><div id="o2-fill" class="meter-fill"></div></div>
+        <div id="meters" aria-label="Breath meters">
+          <div class="meter" aria-label="Oxygen">
+            <span class="meter-label">O₂</span>
+            <div class="meter-track"><div id="o2-fill" class="meter-fill o2"></div></div>
+          </div>
+          <div class="meter" aria-label="Urge to breathe">
+            <span class="meter-label">CO₂</span>
+            <div class="meter-track"><div id="co2-fill" class="meter-fill co2"></div></div>
+          </div>
         </div>
-        <div id="speed-readout" class="hidden-until-play">
-          <span id="speed-ms">0.0</span><span class="unit">m/s</span>
+        <div id="right-readouts">
+          <div id="hr-readout" aria-label="Heart rate feel">
+            <span id="hr-pulse" class="hr-pulse"></span>
+            <span id="hr-bpm">72</span><span class="unit">bpm</span>
+          </div>
+          <div id="speed-readout" class="hidden-until-play">
+            <span id="speed-ms">0.0</span><span class="unit">m/s</span>
+          </div>
+          <div id="depth-readout"><span id="depth-m">0</span><span class="unit">m</span></div>
         </div>
-        <div id="depth-readout"><span id="depth-m">0</span><span class="unit">m</span></div>
       </div>
 
       <div id="hint" class="panel">
@@ -44,7 +56,7 @@
 
       <div id="fail" class="panel hidden">
         <p class="brand">Blackout</p>
-        <p class="sub">Breath ran out. Surface sooner next time.</p>
+        <p class="sub">Oxygen ran out. Surface sooner next time.</p>
         <p class="stat">Max <span id="fail-depth">0</span> m</p>
         <button id="retry-btn" type="button">Try again</button>
       </div>

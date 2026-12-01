@@ -3,6 +3,9 @@ import * as THREE from "three";
 // --- DOM ---
 const canvas = document.getElementById("c");
 const o2Fill = document.getElementById("o2-fill");
+const co2Fill = document.getElementById("co2-fill");
+const hrPulse = document.getElementById("hr-pulse");
+const hrBpm = document.getElementById("hr-bpm");
 const depthEl = document.getElementById("depth-m");
 const speedEl = document.getElementById("speed-ms");
 const speedReadout = document.getElementById("speed-readout");
@@ -18,13 +21,18 @@ const retryBtn = document.getElementById("retry-btn");
 
 // --- Tunables ---
 const SURFACE_Y = 0;
-const FREEFALL_DEPTH = 22;
+const FREEFALL_DEPTH = 22; // neutral → negative band
 const MAX_VISUAL_DEPTH = 90;
-const O2_DRAIN_PER_SEC = 0.038;
-const O2_RECOVER_PER_SEC = 0.22;
+const O2_DRAIN_PER_SEC = 0.04; // base; MDR / thrust modulate
+const O2_RECOVER_PER_SEC = 0.24;
+const CO2_RISE_PER_SEC = 0.036; // urge builds slower than O₂ empties
+const CO2_RECOVER_PER_SEC = 0.32; // dumps fast at surface
+const HR_SURFACE = 72;
+const HR_MDR_FLOOR = 48; // mild bradycardia feel, not medical
 const THRUST_FORCE = 14;
-const BUOYANCY_SURFACE = 2.6;
-const BUOYANCY_DEEP = -3.8;
+const BUOYANCY_SURFACE = 3.2; // clearly positive near surface
+const BUOYANCY_NEUTRAL = 0.05; // near-zero around ~22 m
+const BUOYANCY_DEEP = -3.8; // clearly negative past free-fall
 const DRAG = 1.15;
 const MAX_SPEED = 12;
 const STEER_RATE = 1.55; // rad/s at full stick
@@ -33,6 +41,10 @@ const state = {
   playing: false,
   dead: false,
   o2: 1,
+  co2: 0,
+  diveTime: 0,
+  mdr: 0,
+  hr: HR_SURFACE,
   depth: 0,
   maxDepth: 0,
   velocity: new THREE.Vector3(),
@@ -557,6 +569,10 @@ function resetDive() {
   state.playing = true;
   state.dead = false;
   state.o2 = 1;
+  state.co2 = 0;
+  state.diveTime = 0;
+  state.mdr = 0;
+  state.hr = HR_SURFACE;
   state.depth = 1.2;
   state.maxDepth = 1.2;
   state.velocity.set(0, -0.5, 0);
@@ -602,8 +618,26 @@ function depthFactor(depth) {
   return Math.pow(linear, 0.7);
 }
 function freefallBlend(depth) {
-  return THREE.MathUtils.smoothstep(depth, FREEFALL_DEPTH - 4, FREEFALL_DEPTH + 8);
+  // Clearer neutral → negative around ~22 m (0 below ~18, ~0.5 at 22, ~1 by ~28)
+  return THREE.MathUtils.smoothstep(depth, FREEFALL_DEPTH - 4, FREEFALL_DEPTH + 6);
 }
+
+function buoyancyAt(depth) {
+  const ff = freefallBlend(depth);
+  // Two-stage: float → near-neutral at band, then clearly sink
+  if (ff < 0.5) {
+    return THREE.MathUtils.lerp(BUOYANCY_SURFACE, BUOYANCY_NEUTRAL, ff / 0.5);
+  }
+  return THREE.MathUtils.lerp(BUOYANCY_NEUTRAL, BUOYANCY_DEEP, (ff - 0.5) / 0.5);
+}
+
+function mdrLevel(depth, diveTime) {
+  // Mild mammalian dive reflex: depth + time → O₂ sparing / slower HR feel
+  const depthPart = THREE.MathUtils.smoothstep(depth, 4, 28);
+  const timePart = THREE.MathUtils.smoothstep(diveTime, 2, 18);
+  return THREE.MathUtils.clamp(depthPart * 0.55 + timePart * 0.45, 0, 1);
+}
+
 function lerpChannel(a, b, t) {
   return Math.round(THREE.MathUtils.lerp(a, b, t));
 }
@@ -650,9 +684,19 @@ function updateAtmosphere(depth) {
 }
 
 function updateHud() {
-  const pct = THREE.MathUtils.clamp(state.o2, 0, 1);
-  o2Fill.style.transform = `scaleX(${pct})`;
-  o2Fill.classList.toggle("low", pct < 0.28);
+  const o2 = THREE.MathUtils.clamp(state.o2, 0, 1);
+  const co2 = THREE.MathUtils.clamp(state.co2, 0, 1);
+  o2Fill.style.transform = `scaleX(${o2})`;
+  o2Fill.classList.toggle("low", o2 < 0.28);
+  co2Fill.style.transform = `scaleX(${co2})`;
+  co2Fill.classList.toggle("high", co2 > 0.62);
+
+  const bpm = Math.round(state.hr);
+  hrBpm.textContent = String(bpm);
+  hrPulse.classList.toggle("deep", state.mdr > 0.45);
+  const period = THREE.MathUtils.clamp(60 / Math.max(bpm, 1), 0.55, 1.35);
+  hrPulse.style.animationDuration = `${period.toFixed(2)}s`;
+
   depthEl.textContent = state.depth.toFixed(1);
   speedEl.textContent = state.velocity.length().toFixed(1);
 }
@@ -729,24 +773,25 @@ function updatePhysics(dt) {
   getForward(forward);
   const accel = tmp.set(0, 0, 0);
 
-  // Thrust along facing
+  // Thrust along facing (Laya-like — aim up + thrust to climb out of free-fall)
   if (input.thrust > 0.02) {
-    accel.addScaledVector(forward, THRUST_FORCE * input.thrust);
+    const thrustScale = THREE.MathUtils.lerp(1, 0.72, ff); // sink helps descent; climb still works
+    accel.addScaledVector(forward, THRUST_FORCE * input.thrust * thrustScale);
   }
 
-  // Buoyancy on world up
-  const buoyancy = THREE.MathUtils.lerp(BUOYANCY_SURFACE, BUOYANCY_DEEP, ff);
-  accel.y += buoyancy;
+  // Buoyancy on world up — clearer neutral → negative around ~22 m
+  accel.y += buoyancyAt(depth);
 
-  // Soft free-fall assist when pitched down deep
-  if (ff > 0 && state.pitch > 0.25) {
-    accel.y -= ff * 2.2 * state.pitch;
+  // Soft free-fall assist when pitched down deep (glide, not forced blackout)
+  if (ff > 0 && state.pitch > 0.2) {
+    accel.y -= ff * 2.4 * state.pitch;
   }
 
   state.velocity.addScaledVector(accel, dt);
 
-  // Drag
-  const drag = DRAG * (1 + state.velocity.length() * 0.07) * (input.thrust > 0.05 ? 1 : 1.12);
+  // Drag — slightly less in free-fall so negative buoyancy is felt when gliding
+  const dragMul = (input.thrust > 0.05 ? 1 : 1.12) * THREE.MathUtils.lerp(1, 0.9, ff);
+  const drag = DRAG * (1 + state.velocity.length() * 0.07) * dragMul;
   state.velocity.multiplyScalar(Math.max(0, 1 - drag * dt));
   if (state.velocity.length() > MAX_SPEED) {
     state.velocity.setLength(MAX_SPEED);
@@ -774,14 +819,33 @@ function updatePhysics(dt) {
     state.velocity.z *= 0.5;
   }
 
+  // Breath + mammalian dive reflex (feel, not medical sim)
   const underwater = diver.position.y < SURFACE_Y - 0.45;
+  const thrusting = input.thrust > 0.08;
   if (underwater) {
-    const effort = 1 + input.thrust * 0.45;
-    state.o2 -= O2_DRAIN_PER_SEC * effort * dt;
+    state.diveTime += dt;
+    state.mdr = mdrLevel(depth, state.diveTime);
+    const effort = 1 + input.thrust * 0.5;
+    const spare = 1 - state.mdr * 0.32; // MDR O₂-sparing
+    state.o2 -= O2_DRAIN_PER_SEC * effort * spare * dt;
+    const urge = 1 - state.mdr * 0.18;
+    state.co2 += CO2_RISE_PER_SEC * effort * urge * dt;
   } else {
+    state.diveTime = Math.max(0, state.diveTime - dt * 1.8);
+    state.mdr = THREE.MathUtils.damp(state.mdr, 0, 3.5, dt);
     state.o2 += O2_RECOVER_PER_SEC * dt;
+    state.co2 -= CO2_RECOVER_PER_SEC * dt;
   }
   state.o2 = THREE.MathUtils.clamp(state.o2, 0, 1);
+  state.co2 = THREE.MathUtils.clamp(state.co2, 0, 1);
+
+  // HR feel: surface ~72 → MDR floor; thrust bumps it a bit
+  const targetHr =
+    THREE.MathUtils.lerp(HR_SURFACE, HR_MDR_FLOOR, state.mdr) +
+    (thrusting && underwater ? 8 : 0) -
+    state.co2 * 4;
+  state.hr = THREE.MathUtils.damp(state.hr, targetHr, 2.2, dt);
+
   if (state.o2 <= 0) failDive();
 }
 

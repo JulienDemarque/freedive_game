@@ -54,13 +54,19 @@ html, body {
   padding: calc(12px + env(safe-area-inset-top)) 16px 0;
 }
 
-.meter {
+#meters {
   flex: 1;
-  max-width: 200px;
+  max-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.meter {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: 12px;
   background: var(--hud);
   border: 1px solid var(--line);
@@ -68,14 +74,16 @@ html, body {
 }
 
 .meter-label {
-  font-size: 12px;
+  width: 28px;
+  flex-shrink: 0;
+  font-size: 11px;
   letter-spacing: 0.08em;
   color: var(--muted);
 }
 
 .meter-track {
   flex: 1;
-  height: 10px;
+  height: 8px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
@@ -85,18 +93,74 @@ html, body {
   height: 100%;
   width: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--safe), var(--accent));
   transform-origin: left center;
   transition: background 120ms linear;
 }
 
-.meter-fill.low {
+.meter-fill.o2 {
+  background: linear-gradient(90deg, var(--safe), var(--accent));
+}
+
+.meter-fill.o2.low {
   background: linear-gradient(90deg, var(--danger), var(--warn));
+}
+
+.meter-fill.co2 {
+  background: linear-gradient(90deg, #6a8aa0, #c4a35a);
+}
+
+.meter-fill.co2.high {
+  background: linear-gradient(90deg, var(--warn), var(--danger));
+}
+
+#right-readouts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 78px;
+}
+
+#hr-readout {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+}
+
+#hr-readout .unit {
+  margin-left: 1px;
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.hr-pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(95, 208, 200, 0.55);
+  transform: scale(0.7);
+  animation: hrBeat 0.83s ease-in-out infinite;
+}
+
+.hr-pulse.deep {
+  background: var(--warn);
+  box-shadow: 0 0 8px rgba(240, 193, 74, 0.45);
+}
+
+@keyframes hrBeat {
+  0%, 100% { transform: scale(0.65); opacity: 0.55; }
+  18% { transform: scale(1.15); opacity: 1; }
+  36% { transform: scale(0.72); opacity: 0.7; }
 }
 
 #depth-readout,
 #speed-readout {
-  min-width: 64px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-size: 26px;
@@ -106,9 +170,8 @@ html, body {
 }
 
 #speed-readout {
-  font-size: 18px;
+  font-size: 16px;
   color: var(--accent);
-  min-width: 72px;
 }
 
 #speed-readout.hidden-until-play:not(.show),
