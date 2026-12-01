@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createAtmosphere, createAudioBed } from "./src/atmosphere/index.js";
 import {
-  createMonofinDiver,
+  createDiver,
   applyDiverOrientation as orientDiver,
   applyKickThrust,
   updateDolphinKick,
@@ -98,9 +98,11 @@ const atmosphere = createAtmosphere({
 const audioBed = createAudioBed();
 audioBed.bindMuteButton();
 
-// ========== DIVER ========== (src/character — FG-11)
-const { root: diver, joints: diverJoints } = createMonofinDiver();
-scene.add(diver);
+// ========== DIVER ========== (src/character — human GLB + Depth monofin)
+/** @type {THREE.Object3D} */
+let diver;
+/** @type {ReturnType<typeof createDiver> extends Promise<infer T> ? T['joints'] : never} */
+let diverJoints;
 
 // Camera helpers (OTS — framing math lives in src/core/camera.js)
 const camPos = new THREE.Vector3();
@@ -270,13 +272,16 @@ function failDive() {
   document.body.classList.add("dead");
 }
 
+startBtn.disabled = true;
 startBtn.addEventListener("click", (e) => {
   e.stopPropagation();
+  if (!diver) return;
   audioBed.start();
   resetDive();
 });
 retryBtn.addEventListener("click", (e) => {
   e.stopPropagation();
+  if (!diver) return;
   audioBed.start();
   resetDive();
 });
@@ -431,7 +436,22 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-atmosphere.update(1, diver.position);
-applyDiverOrientation();
-updateCamera(1);
-frame();
+async function boot() {
+  const created = await createDiver();
+  diver = created.root;
+  diverJoints = created.joints;
+  scene.add(diver);
+  if (created.source) {
+    console.info(`[character] diver source: ${created.source}`);
+  }
+  startBtn.disabled = false;
+
+  atmosphere.update(1, diver.position);
+  applyDiverOrientation();
+  updateCamera(1);
+  frame();
+}
+
+boot().catch((err) => {
+  console.error("[character] failed to boot diver", err);
+});

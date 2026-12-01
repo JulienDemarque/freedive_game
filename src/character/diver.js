@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { createMonofinAssembly } from "./monofin-mesh.js";
+import { createHumanMonofinDiver } from "./human-diver.js";
+import { HUMAN_ASSET } from "./bone-map.js";
 
 /**
  * Procedural monofin freediver — readable OTS human+fin profile.
@@ -13,30 +16,9 @@ import * as THREE from "three";
  * “body direction all messed up” bug after Abyss Horizon #12.
  *
  * Hierarchy: chest → hips → legs → monofin (traveling-wave dolphin kick joints).
+ *
+ * Prefer `createDiver()` which loads the CC0 human GLB and falls back here.
  */
-function makeMonofinBlade() {
-  // Shape in anatomical XY: width ±X, length down −Y below the feet. Thin in Z.
-  // Do NOT rotate into XZ — that made the old horizontal “thigh plate / disk”.
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0.02);
-  shape.lineTo(0.16, 0);
-  shape.bezierCurveTo(0.38, -0.04, 0.52, -0.22, 0.56, -0.52);
-  shape.bezierCurveTo(0.32, -0.44, 0.14, -0.4, 0, -0.38);
-  shape.bezierCurveTo(-0.14, -0.4, -0.32, -0.44, -0.56, -0.52);
-  shape.bezierCurveTo(-0.52, -0.22, -0.38, -0.04, -0.16, 0);
-  shape.lineTo(0, 0.02);
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.02,
-    bevelEnabled: true,
-    bevelThickness: 0.006,
-    bevelSize: 0.01,
-    bevelSegments: 2,
-    curveSegments: 20,
-  });
-  geo.translate(0, 0, -0.01);
-  return geo;
-}
 
 /**
  * @returns {{
@@ -49,7 +31,8 @@ function makeMonofinBlade() {
  *     tip: THREE.Group,
  *     leftArm: THREE.Group,
  *     rightArm: THREE.Group,
- *   }
+ *   },
+ *   source: 'procedural',
  * }}
  */
 export function createMonofinDiver() {
@@ -65,18 +48,6 @@ export function createMonofinDiver() {
   const skin = new THREE.MeshStandardMaterial({ color: 0xc48a6a, roughness: 0.68, metalness: 0.05 });
   const suit = new THREE.MeshStandardMaterial({ color: 0x143642, roughness: 0.52, metalness: 0.12 });
   const accent = new THREE.MeshStandardMaterial({ color: 0x2ec4b6, roughness: 0.4, metalness: 0.22 });
-  const finMat = new THREE.MeshStandardMaterial({
-    color: 0x0e2a34,
-    roughness: 0.38,
-    metalness: 0.28,
-    side: THREE.DoubleSide,
-  });
-  const bladeMat = new THREE.MeshStandardMaterial({
-    color: 0x1a4a58,
-    roughness: 0.32,
-    metalness: 0.35,
-    side: THREE.DoubleSide,
-  });
   const maskFrame = new THREE.MeshStandardMaterial({ color: 0x0c1216, roughness: 0.28, metalness: 0.45 });
   const lensMat = new THREE.MeshStandardMaterial({
     color: 0x6ecfff,
@@ -180,43 +151,33 @@ export function createMonofinDiver() {
   shin.scale.set(1.02, 1, 0.84);
   legs.add(shin);
 
-  const footPocket = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.06, 4, 10), finMat);
-  footPocket.position.set(0, -0.74, 0);
-  footPocket.scale.set(1.55, 0.7, 1.1);
-  legs.add(footPocket);
-
-  const monofin = new THREE.Group();
+  const { monofin, tip } = createMonofinAssembly();
   monofin.position.set(0, -0.78, 0);
   legs.add(monofin);
-
-  const finNeck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.1), finMat);
-  finNeck.position.set(0, -0.03, 0);
-  monofin.add(finNeck);
-
-  const blade = new THREE.Mesh(makeMonofinBlade(), bladeMat);
-  blade.position.set(0, -0.04, 0);
-  blade.scale.set(0.95, 1.0, 1);
-  monofin.add(blade);
-
-  const tip = new THREE.Group();
-  tip.position.set(0, -0.42, 0);
-  monofin.add(tip);
-  const tipEdge = new THREE.Mesh(
-    new THREE.BoxGeometry(0.58, 0.035, 0.012),
-    new THREE.MeshStandardMaterial({
-      color: 0x2a6a78,
-      roughness: 0.45,
-      metalness: 0.2,
-      side: THREE.DoubleSide,
-    })
-  );
-  tipEdge.position.set(0, -0.06, 0);
-  tip.add(tipEdge);
 
   root.position.set(0, -1.2, 0);
 
   return {
     root,
     joints: { chest, hips, legs, monofin, tip, leftArm, rightArm },
+    source: "procedural",
   };
+}
+
+/**
+ * Preferred entry: CC0 human GLB + Depth monofin + kick-math bones.
+ * Falls back to procedural anatomy if the GLB cannot be fetched.
+ *
+ * @returns {Promise<{ root: THREE.Group, joints: object, source: string }>}
+ */
+export async function createDiver() {
+  try {
+    return await createHumanMonofinDiver();
+  } catch (err) {
+    console.warn(
+      `[character] human GLB failed (${HUMAN_ASSET.file}); using procedural fallback`,
+      err
+    );
+    return createMonofinDiver();
+  }
 }
