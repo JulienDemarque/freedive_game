@@ -4,28 +4,43 @@
  * Speeds from docs/game-tuning.md + freedive-physics.md:
  * cruise ~1.2 m/s, short bursts ≤~1.8, hard MAX_SPEED 2.2 (never 6–12).
  *
- * Biomechanics (docs/dolphin-kick-biomechanics.md): C1 traveling wave with
- * hip→fin near anti-phase, tip-aligned crest pulses (downbeat > upbeat),
- * amplitude soft-cap + speed compaction, quiet chest/arms, freedive cadence.
+ * Undulation (docs/dolphin-kick-undulation.md): traveling wave with
+ * λ ≈ 0.5 BL spatial lags, proximal→distal amp ramp into the tip,
+ * tip-aligned crest pulses (downbeat > upbeat), quiet arms on swim axis.
  */
 
 /** Sustain between dolphin-kick crests (m/s² along facing at full thrust). */
 export const THRUST_FORCE = 5.0; // upper game-tuning band — clears surface buoyancy when aimed down
 /** Crest shove before PULSE_SPEED_SCALE (short bump, not a jet). */
 export const KICK_IMPULSE = 2.6;
-/** Chest is the wave reference (lag 0). */
-export const CHEST_LAG = 0;
-/** Hips seed the caudal wave under the ribs. */
-export const HIPS_LAG = 0.55;
-/** Knees/legs sit between hips and fin. */
-export const LEGS_LAG = 1.2;
+
 /**
- * Monofin lag — hip→fin ≈ π (anti-phase whip). Clamp φ_hip→fin ∈ [2.8, 3.5].
- * Live was 1.55 (Δφ≈1.0, whole-body rock).
+ * Target wavelength as a fraction of body length (nose→fin tip).
+ * Julien band [0.45, 0.55]; ship 0.5 → half-wave every 0.25 BL (anti-phase).
  */
-export const MONOFIN_CREST_LAG = HIPS_LAG + Math.PI;
-/** Blade flex past the foot pocket (small positive lag after monofin). */
-export const TIP_LAG = MONOFIN_CREST_LAG + 0.35;
+export const LAMBDA_BL = 0.5;
+/** Chest station along the body (fraction of BL) — phase reference. */
+export const CHEST_STATION = 0.1;
+
+/**
+ * Spatial lag from λ map: lag = 2π (s − s_chest) / λ.
+ * With λ=0.5 BL → lag = 4π (s/BL − chest).
+ */
+export function lagFromStation(sFrac, chestFrac = CHEST_STATION, lambdaBl = LAMBDA_BL) {
+  return (2 * Math.PI * (sFrac - chestFrac)) / lambdaBl;
+}
+
+/** Chest is the wave reference (lag 0). Station 0.10 BL. */
+export const CHEST_LAG = 0;
+/** Hips — station 0.35 BL → Δs=0.25 BL = λ/2 → ≈π (S-curve vs chest). */
+export const HIPS_LAG = lagFromStation(0.35);
+/** Knees/legs — station 0.55 BL. */
+export const LEGS_LAG = lagFromStation(0.55);
+/** Monofin pocket — station 0.80 BL (spatial map; not HIPS+π). */
+export const MONOFIN_CREST_LAG = lagFromStation(0.8);
+/** Fin tip — station 1.00 BL; pocket→tip lag ≈ 0.8π. */
+export const TIP_LAG = lagFromStation(1.0);
+
 /** Thrust above this applies sustain + crest logic. */
 export const THRUST_ACTIVE = 0.02;
 /** Thrust above this drives a full visual kick (vs glide flutter). */
@@ -46,17 +61,21 @@ export const PEAK_SPEED = MAX_SPEED;
 /** Comfortable short kick burst ceiling before soft-cap bites hard. */
 export const BURST_SPEED = 1.8;
 
-/** Proximal→distal undulation multipliers (× amp on local X). */
+/**
+ * Proximal→distal undulation multipliers (× amp on local X).
+ * Invariant: chestX < hipsX < legsX ≤ monofinX ≤ tipOsc.
+ * Arms near-freeze along swim axis (streamline survives kick writer).
+ */
 export const UNDULATION = Object.freeze({
-  chestX: 0.12,
-  hipsX: 0.42,
-  legsX: 0.82,
-  monofinX: 1.2,
-  tipBase: 0.12,
-  tipOsc: 0.58,
-  armX: 0.025,
-  armZBase: 0.008,
-  armZOsc: 0.01,
+  chestX: 0.11,
+  hipsX: 0.38,
+  legsX: 0.78,
+  monofinX: 1.15,
+  tipBase: 0.14,
+  tipOsc: 1.35,
+  armX: 0.005,
+  armZBase: 0.004,
+  armZOsc: 0.003,
 });
 
 export function lerp(a, b, t) {
@@ -184,7 +203,7 @@ export function resolveKickThrust(kickPhase, lastKickCrest, thrust, freefallScal
 
 /**
  * Joint rotation samples for the traveling wave (radians on local X unless noted).
- * Proximal quiet / distal whip — elite streamline ratios.
+ * Spatial λ lags + amp grows into the tip; arms stay near streamline (near-zero).
  */
 export function undulationSample(phase, amp) {
   const u = UNDULATION;
@@ -194,7 +213,8 @@ export function undulationSample(phase, amp) {
     legsX: Math.sin(phase - LEGS_LAG) * amp * u.legsX,
     monofinX: Math.sin(phase - MONOFIN_CREST_LAG) * amp * u.monofinX,
     tipX: u.tipBase + Math.sin(phase - TIP_LAG) * amp * u.tipOsc,
-    armX: Math.sin(phase + 0.3) * amp * u.armX,
-    armZ: u.armZBase + Math.sin(phase) * amp * u.armZOsc,
+    // Tiny residual only — kick writer should leave streamline arms alone.
+    armX: Math.sin(phase - CHEST_LAG) * amp * u.armX,
+    armZ: u.armZBase + Math.sin(phase - CHEST_LAG) * amp * u.armZOsc,
   };
 }

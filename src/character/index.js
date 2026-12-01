@@ -24,6 +24,7 @@ export {
   softCapSpeed,
   resolveKickThrust,
   undulationSample,
+  lagFromStation,
   THRUST_ACTIVE,
   KICK_VISUAL,
   PULSE_SPEED_SCALE,
@@ -35,5 +36,7 @@ export {
   PEAK_SPEED,
   CHEST_LAG,
   LEGS_LAG,
+  LAMBDA_BL,
+  CHEST_STATION,
   UNDULATION,
 } from "./kick-math.js";

@@ -32,9 +32,9 @@
 </head>
 <body>
   <div id="grid">
-    <div class="cell" id="c-side"><div class="label">Side kick (anti-phase)</div></div>
+    <div class="cell" id="c-side"><div class="label">Side kick (λ S-curve)</div></div>
     <div class="cell" id="c-ots"><div class="label">OTS kick</div></div>
-    <div class="cell" id="c-fin"><div class="label">Fin whip close</div></div>
+    <div class="cell" id="c-fin"><div class="label">Fin flex close</div></div>
     <div class="cell" id="c-top"><div class="label">Top kick</div></div>
     <div class="cell" id="c-dive"><div class="label">Dive pitch kick</div></div>
     <div class="cell" id="c-crest"><div class="label">Downbeat crest</div></div>
@@ -46,6 +46,7 @@
       createDiver,
       applyDiverOrientation,
       updateDolphinKick,
+      CHEST_LAG,
       HIPS_LAG,
       TIP_LAG,
       undulationSample,
@@ -54,11 +55,12 @@
 
     const status = document.getElementById("status");
     const created = await createDiver();
-    status.textContent = `source=${created.source} · dolphin-kick biomechanics`;
+    status.textContent = `source=${created.source} · λ≈0.5 BL undulation`;
     document.body.dataset.ready = "1";
 
-    // Diagnostic freezes: hip dorsal peak ≈ tip ventral (anti-phase + downbeat)
-    const HIP_CREST_PHASE = HIPS_LAG + Math.PI * 0.5;
+    // Diagnostic freezes: chest↔hips S-curve + tip ventral/dorsal (λ map)
+    const S_CURVE_PHASE = HIPS_LAG + Math.PI * 0.5; // hips peak; chest opposite (Δφ≈π)
+    const CHEST_CREST_PHASE = CHEST_LAG + Math.PI * 0.5;
     const TIP_VENTRAL_PHASE = TIP_LAG + Math.PI * 1.5;
     const TIP_DORSAL_PHASE = TIP_LAG + Math.PI * 0.5;
 
@@ -67,16 +69,18 @@
         id: "c-side",
         cam: (diver) => {
           const p = diver.position.clone();
-          return { pos: new THREE.Vector3(p.x + 3.6, p.y + 0.2, p.z), look: p.clone().add(new THREE.Vector3(0, -0.05, 0.15)) };
+          // Pull back + slight aft so chest↔hips S and trailing fin both fit
+          return { pos: new THREE.Vector3(p.x + 4.4, p.y + 0.15, p.z + 0.55), look: p.clone().add(new THREE.Vector3(0, -0.05, 0.2)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.08; },
-        freezePhase: HIP_CREST_PHASE,
+        freezePhase: S_CURVE_PHASE,
       },
       {
         id: "c-ots",
         cam: (diver) => {
           const p = diver.position.clone();
-          return { pos: new THREE.Vector3(p.x + 0.55, p.y + 1.05, p.z + 3.1), look: p.clone().add(new THREE.Vector3(0, 0.15, -1.3)) };
+          // Higher + farther so body axis reads, not fin-only crop
+          return { pos: new THREE.Vector3(p.x + 0.7, p.y + 1.35, p.z + 3.8), look: p.clone().add(new THREE.Vector3(0, 0.05, -0.9)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.18; },
         freezePhase: TIP_VENTRAL_PHASE,
@@ -88,9 +92,9 @@
           const mount = diver.getObjectByName("FinMount") || diver.getObjectByName("Monofin");
           const tipP = tip ? tip.getWorldPosition(new THREE.Vector3()) : diver.position.clone().add(new THREE.Vector3(0, -0.3, 1.4));
           const mountP = mount ? mount.getWorldPosition(new THREE.Vector3()) : tipP.clone().add(new THREE.Vector3(0, 0.2, -0.6));
-          const mid = tipP.clone().lerp(mountP, 0.35);
+          const mid = tipP.clone().lerp(mountP, 0.45);
           return {
-            pos: new THREE.Vector3(mid.x + 2.2, mid.y + 0.55, mid.z + 0.15),
+            pos: new THREE.Vector3(mid.x + 1.85, mid.y + 0.35, mid.z + 0.05),
             look: mid,
           };
         },
@@ -113,7 +117,7 @@
           return { pos: new THREE.Vector3(p.x + 2.5, p.y + 1.5, p.z + 2.3), look: p.clone() };
         },
         setup(state) { state.yaw = 0; state.pitch = 1.05; },
-        freezePhase: HIP_CREST_PHASE,
+        freezePhase: CHEST_CREST_PHASE,
       },
       {
         id: "c-crest",
@@ -184,10 +188,7 @@
       joints.legs.rotation.x = s.legsX;
       joints.monofin.rotation.x = s.monofinX;
       joints.tip.rotation.x = s.tipX;
-      joints.leftArm.rotation.x = s.armX;
-      joints.rightArm.rotation.x = s.armX;
-      joints.leftArm.rotation.z = s.armZ;
-      joints.rightArm.rotation.z = -s.armZ;
+      // Arms stay on streamline / swim axis (not wave-driven).
     }
 
     function frame() {

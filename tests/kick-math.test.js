@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   BURST_SPEED,
+  CHEST_LAG,
   CRUISE_SPEED,
   CREST_DOWNBEAT_WEIGHT,
   CREST_UPBEAT_WEIGHT,
   HIPS_LAG,
+  LAMBDA_BL,
+  LEGS_LAG,
   MAX_SPEED,
   MONOFIN_CREST_LAG,
   PULSE_SPEED_SCALE,
@@ -17,6 +20,7 @@ import {
   crestPulseWeight,
   kickAmplitude,
   kickCadence,
+  lagFromStation,
   resolveKickThrust,
   softCapSpeed,
   sustainAccel,
@@ -148,18 +152,48 @@ describe("crestIndex + speed pulses", () => {
   });
 });
 
-describe("undulationSample", () => {
-  it("keeps hip→fin near anti-phase (caudal whip)", () => {
-    const hipToFin = MONOFIN_CREST_LAG - HIPS_LAG;
-    expect(hipToFin).toBeGreaterThanOrEqual(2.8);
-    expect(hipToFin).toBeLessThanOrEqual(3.5);
-    expect(hipToFin).toBeCloseTo(Math.PI, 5);
-    expect(TIP_LAG).toBeGreaterThan(MONOFIN_CREST_LAG);
-    expect(TIP_LAG - MONOFIN_CREST_LAG).toBeGreaterThanOrEqual(0.25);
-    expect(TIP_LAG - MONOFIN_CREST_LAG).toBeLessThanOrEqual(0.45);
+describe("undulationSample (λ ≈ 0.5 BL)", () => {
+  it("spaces lags from the λ station table", () => {
+    expect(LAMBDA_BL).toBeCloseTo(0.5, 9);
+    expect(LAMBDA_BL).toBeGreaterThanOrEqual(0.45);
+    expect(LAMBDA_BL).toBeLessThanOrEqual(0.55);
+    expect(CHEST_LAG).toBe(0);
+    expect(HIPS_LAG).toBeCloseTo(Math.PI, 5);
+    expect(HIPS_LAG).toBeCloseTo(lagFromStation(0.35), 9);
+    expect(LEGS_LAG).toBeCloseTo(1.8 * Math.PI, 5);
+    expect(MONOFIN_CREST_LAG).toBeCloseTo(2.8 * Math.PI, 5);
+    expect(TIP_LAG).toBeCloseTo(3.6 * Math.PI, 5);
+    // Monotone caudal lags (drop HIPS+π helper)
+    expect(CHEST_LAG).toBeLessThan(HIPS_LAG);
+    expect(HIPS_LAG).toBeLessThan(LEGS_LAG);
+    expect(LEGS_LAG).toBeLessThan(MONOFIN_CREST_LAG);
+    expect(MONOFIN_CREST_LAG).toBeLessThan(TIP_LAG);
   });
 
-  it("lags monofin behind hips (traveling wave) with quiet proximal amp", () => {
+  it("keeps chest→hips near anti-phase for the S-curve", () => {
+    const chestToHips = HIPS_LAG - CHEST_LAG;
+    expect(chestToHips).toBeGreaterThanOrEqual(2.8);
+    expect(chestToHips).toBeLessThanOrEqual(3.5);
+    expect(chestToHips).toBeCloseTo(Math.PI, 5);
+    // Pocket→tip blade flex ≈ 0.8π from spatial map (not the old +0.35)
+    const tipFlex = TIP_LAG - MONOFIN_CREST_LAG;
+    expect(tipFlex).toBeCloseTo(0.8 * Math.PI, 5);
+    expect(tipFlex).toBeGreaterThan(2.0);
+    expect(tipFlex).toBeLessThan(3.0);
+  });
+
+  it("ramps amp proximal→distal with tipOsc ≥ monofinX and hush arms", () => {
+    expect(UNDULATION.chestX).toBeLessThan(UNDULATION.hipsX);
+    expect(UNDULATION.hipsX).toBeLessThan(UNDULATION.legsX);
+    expect(UNDULATION.legsX).toBeLessThanOrEqual(UNDULATION.monofinX);
+    expect(UNDULATION.monofinX).toBeLessThanOrEqual(UNDULATION.tipOsc);
+    expect(UNDULATION.tipOsc).toBeGreaterThanOrEqual(UNDULATION.monofinX);
+    expect(UNDULATION.armX).toBeLessThanOrEqual(0.008);
+    expect(UNDULATION.armZBase).toBeLessThanOrEqual(0.006);
+    expect(UNDULATION.armZOsc).toBeLessThanOrEqual(0.004);
+  });
+
+  it("lags stations as a traveling wave (sample)", () => {
     const phase = 0.4;
     const amp = 1;
     const s = undulationSample(phase, amp);
@@ -167,11 +201,11 @@ describe("undulationSample", () => {
     expect(s.hipsX).not.toBe(s.legsX);
     expect(s.legsX).not.toBe(s.monofinX);
     expect(s.monofinX).toBeCloseTo(Math.sin(phase - MONOFIN_CREST_LAG) * amp * UNDULATION.monofinX, 9);
-    expect(Math.abs(UNDULATION.chestX)).toBeLessThanOrEqual(0.16);
-    expect(Math.abs(UNDULATION.armX)).toBeLessThanOrEqual(0.03);
-    expect(Math.abs(UNDULATION.armZOsc)).toBeLessThanOrEqual(0.012);
-    expect(UNDULATION.monofinX).toBeGreaterThan(UNDULATION.hipsX);
-    expect(UNDULATION.hipsX).toBeGreaterThan(UNDULATION.chestX);
+    expect(s.tipX).toBeCloseTo(UNDULATION.tipBase + Math.sin(phase - TIP_LAG) * amp * UNDULATION.tipOsc, 9);
+    // Chest vs hips opposite sign at hip crest (S, not V-hinge)
+    const hipCrest = HIPS_LAG + Math.PI * 0.5;
+    const atHip = undulationSample(hipCrest, 1);
+    expect(Math.sign(atHip.chestX)).not.toBe(Math.sign(atHip.hipsX));
   });
 });
 
