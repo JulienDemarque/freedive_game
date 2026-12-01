@@ -441,9 +441,9 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     new THREE.Vector3()
   );
   shinMount.worldToLocal(ankleMount);
-  // Seat at the ankle station: continuous calf fairing + thick proximal pocket
-  // swallow residual skinned-foot nodules without a bolted Lathe boot.
-  finMount.position.set(0, ankleMount.y - 0.02, 0);
+  // Seat slightly toward the knee so the long calf fairing swallows residual
+  // shin-weighted ankle verts before the rubber pocket reads.
+  finMount.position.set(0, ankleMount.y - 0.07, 0);
   // Exact tibia lock: monofin −Y = shin +Y, monofin +X = shin +X (width).
   // Rx(π) — no setFromRotationMatrix polar noise.
   finMount.rotation.set(Math.PI, 0, 0);

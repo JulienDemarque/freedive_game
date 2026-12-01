@@ -9,26 +9,26 @@ import * as THREE from "three";
  */
 
 const LEN = 0.6;
-const CALF = 0.28; // long soft sleeve — fairs shin → rubber pocket (no bolted sphere)
+const CALF = 0.34; // long soft sleeve — fairs shin → rubber pocket past residual ankle verts
 const SEG_U = 40;
 const SEG_V = 20;
-const SHIN_HALF = 0.085; // calf sleeve top — avoid a pinched neck before the pocket
-const POCKET_HALF = 0.18; // one soft rubber envelope over both calves
+const SHIN_HALF = 0.08; // calf sleeve top — avoid a pinched neck before the pocket
+const POCKET_HALF = 0.17; // one soft rubber envelope over both calves
 
 function halfSpan(t) {
-  // Continuous rubber pocket → gradual carbon flare (one surface, no bolted boot).
-  if (t < 0.2) return THREE.MathUtils.lerp(POCKET_HALF, 0.26, t / 0.2);
-  if (t < 0.48) return THREE.MathUtils.lerp(0.26, 0.36, (t - 0.2) / 0.28);
-  if (t < 0.78) return THREE.MathUtils.lerp(0.36, 0.41, (t - 0.48) / 0.3);
+  // Freedive pocket: modest width, then carbon flare (one surface).
+  if (t < 0.22) return THREE.MathUtils.lerp(POCKET_HALF, 0.25, t / 0.22);
+  if (t < 0.5) return THREE.MathUtils.lerp(0.25, 0.36, (t - 0.22) / 0.28);
+  if (t < 0.78) return THREE.MathUtils.lerp(0.36, 0.41, (t - 0.5) / 0.28);
   const u = (t - 0.78) / 0.22;
   return 0.41 - u * 0.016;
 }
 
 function thickness(t) {
-  // Chunky rubber boot for side-cam silhouette, then handoff into thin foil.
-  if (t < 0.22) return THREE.MathUtils.lerp(0.18, 0.11, t / 0.22);
-  if (t < 0.45) return THREE.MathUtils.lerp(0.11, 0.022, (t - 0.22) / 0.23);
-  return Math.max(0.005, 0.022 * (1 - (t - 0.45) * 0.95));
+  // Real monofin side profile: rounded heel cup, then quick thin-foil handoff.
+  if (t < 0.16) return THREE.MathUtils.lerp(0.135, 0.1, t / 0.16);
+  if (t < 0.38) return THREE.MathUtils.lerp(0.1, 0.02, Math.pow((t - 0.16) / 0.22, 0.7));
+  return Math.max(0.005, 0.02 * (1 - (t - 0.38) * 0.95));
 }
 
 function foilZ(v, thick) {
@@ -36,10 +36,10 @@ function foilZ(v, thick) {
   return thick * 0.5 * (0.4 + 0.6 * Math.pow(Math.max(edge, 0), 0.55));
 }
 
-/** Near-circular boot cross-section — side cams must read volume, not a plank. */
+/** Oval boot cross-section — volume for side cams without a sausage blob. */
 function bootZ(v, thick) {
   const ee = Math.sqrt(Math.max(0, 1 - v * v));
-  return thick * 0.5 * Math.max(ee, 0.35);
+  return thick * 0.5 * (0.7 * ee + 0.3);
 }
 
 /**
@@ -195,7 +195,7 @@ export function morphMonofinBlade(geometry, midX, tipX) {
     }
     // Rubber pocket hard-lock, then ease into distal morph — never foreshorten
     // the boot into an ankle V-hinge when the tip whips.
-    const lock = 1 - smooth01(0.3, 0.48, m.t);
+    const lock = 1 - smooth01(0.28, 0.5, m.t);
     if (lock > 0.995) {
       pos.setXYZ(i, m.xRest, m.yRest, m.zRest);
       continue;
