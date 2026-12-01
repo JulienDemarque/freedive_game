@@ -2,7 +2,7 @@
 
 Phone-first freedive game: Laya-like steer + thrust, Slice 2 physiology, Slice 3 atmosphere modules.
 
-**Phone deploy:** Vercel (static from repo root / `main`). Do **not** use Cursor `publish-app`.
+**Phone deploy:** Vercel — https://freedivegame.vercel.app/ (auto-deploys from `main`). Do **not** use Cursor `publish-app`.
 
 ## Layout
 
