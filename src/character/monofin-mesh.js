@@ -27,33 +27,29 @@ export function makeMonofinBlade() {
 }
 
 /**
- * Long straight tibia-line fairing. Overlaps shin/pocket and ends at the
- * distal hinge so shin → pocket → proximal stay one straight silhouette.
+ * Long straight tibia-line fairing. Parallel Y edges only — no planform
+ * taper that reads as an ankle hinge from a slightly off-axis side camera.
+ * Width covers both ankles; length overlaps calf → distal hinge.
  */
 export function makeMonofinProximalBlade() {
-  // Long rectangular fairing: extends well up the shin so the TOP silhouette
-  // is one continuous edge (no pocket dip that reads as an ankle hinge).
+  // Axis-aligned plank in XY (extruded ±Z). Side silhouette = pure Y run.
+  // Long straight run past the ankle so a whipped tip never reads as a hinge.
+  const halfW = 0.34;
+  const yKnee = 0.7;
+  const yHinge = -1.15;
   const shape = new THREE.Shape();
-  shape.moveTo(0, 0.55);
-  shape.lineTo(0.08, 0.54);
-  shape.lineTo(0.18, 0.4);
-  shape.lineTo(0.26, 0.1);
-  shape.lineTo(0.3, -0.82);
-  shape.lineTo(-0.3, -0.82);
-  shape.lineTo(-0.26, 0.1);
-  shape.lineTo(-0.18, 0.4);
-  shape.lineTo(-0.08, 0.54);
-  shape.lineTo(0, 0.55);
+  shape.moveTo(-halfW, yKnee);
+  shape.lineTo(halfW, yKnee);
+  shape.lineTo(halfW, yHinge);
+  shape.lineTo(-halfW, yHinge);
+  shape.lineTo(-halfW, yKnee);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.02,
-    bevelEnabled: true,
-    bevelThickness: 0.001,
-    bevelSize: 0.002,
-    bevelSegments: 1,
-    curveSegments: 4,
+    depth: 0.018,
+    bevelEnabled: false,
+    curveSegments: 1,
   });
-  geo.translate(0, 0, -0.01);
+  geo.translate(0, 0, -0.009);
   return geo;
 }
 
@@ -128,9 +124,9 @@ export function createMonofinMaterials() {
 }
 
 /**
- * Shin-line fairing locked on `monofin`. Distal stack under `tip` is a
- * multi-segment static pre-curve (kick does not overwrite those children).
- * tipOsc whips the whole distal stack; midOsc adds outer lag on tipEdge.
+ * Shin-line fairing locked on `monofin` (local −Y = tipward). Distal stack
+ * under `tip` is a multi-segment static pre-curve; kick never pitches the
+ * mount/proximal — only mid+tip (and their children) flex.
  *
  * @returns {{ monofin: THREE.Group, mid: THREE.Group, tip: THREE.Group }}
  */
@@ -140,33 +136,33 @@ export function createMonofinAssembly() {
   const monofin = new THREE.Group();
   monofin.name = "Monofin";
 
+  // Straight proximal plank — shin → pocket → hinge = one Y run.
   const proximalBlade = new THREE.Mesh(makeMonofinProximalBlade(), bladeMat);
   proximalBlade.name = "MonofinProximalBlade";
   monofin.add(proximalBlade);
 
-  // Thin calf sleeve flush with the proximal plate — no proud pocket blob.
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.048, 0.5, 12), bladeMat);
+  // Wide calf sleeve flush with the plank (covers both ankles in side view).
+  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.85, 0.048), bladeMat);
   sleeve.name = "MonofinShinSleeve";
-  sleeve.position.set(0, 0.28, 0);
+  sleeve.position.set(0, 0.18, 0);
   monofin.add(sleeve);
 
-  // Flat pocket marker only — keep Z thinner than the proximal plate so it
-  // cannot create a top-silhouette dip at the ankle.
-  const footPocket = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.016), finMat);
+  // Pocket lives *inside* the sleeve volume — no proud silhouette step.
+  const footPocket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.036), finMat);
   footPocket.name = "MonofinFootPocket";
-  footPocket.position.set(0, 0.08, 0);
+  footPocket.position.set(0, 0.04, 0);
   monofin.add(footPocket);
 
-  // Animated distal hinge — past the long straight fairing.
+  // Animated distal hinge — well past the ankle so tip whip ≠ ankle hinge.
   const tip = new THREE.Group();
   tip.name = "MonofinTip";
-  tip.position.set(0, -0.82, 0);
+  tip.position.set(0, -1.15, 0);
   monofin.add(tip);
 
-  // Multi-segment static pre-curve (~1.05 rad) — many small ribs so the
-  // tip reads as a progressive arc, not one polygonal mid-blade fold.
-  const preBends = [0.14, 0.16, 0.18, 0.2, 0.22];
-  const ribHalfW = [0.38, 0.4, 0.42, 0.44, 0.46];
+  // Stronger multi-segment static pre-curve — distal tip only.
+  // First bend is gentle so the straight tibia line stays readable at crest.
+  const preBends = [0.1, 0.16, 0.22, 0.28, 0.32, 0.36];
+  const ribHalfW = [0.36, 0.4, 0.44, 0.5, 0.54, 0.58];
   let cursor = tip;
   for (let i = 0; i < preBends.length; i++) {
     const seg = new THREE.Group();
@@ -174,7 +170,7 @@ export function createMonofinAssembly() {
     seg.position.set(0, i === 0 ? 0.01 : -0.12, 0);
     seg.rotation.x = preBends[i];
     cursor.add(seg);
-    const rib = new THREE.Mesh(makeMonofinRibBlade(ribHalfW[i], 0.125), bladeMat);
+    const rib = new THREE.Mesh(makeMonofinRibBlade(ribHalfW[i], 0.12), bladeMat);
     rib.position.set(0, 0.004, 0);
     seg.add(rib);
     cursor = seg;
@@ -187,13 +183,13 @@ export function createMonofinAssembly() {
   cursor.add(tipEdge);
 
   const tipPre = new THREE.Group();
-  tipPre.rotation.x = 0.28;
+  tipPre.rotation.x = 0.38;
   tipEdge.add(tipPre);
 
   const distalBlade = new THREE.Mesh(makeMonofinDistalBlade(), tipMat);
   distalBlade.name = "MonofinDistalBlade";
   distalBlade.position.set(0, 0.01, 0);
-  distalBlade.scale.set(1.05, 1.15, 1);
+  distalBlade.scale.set(1.08, 1.2, 1);
   tipPre.add(distalBlade);
 
   // tip = main distal whip (tipOsc); mid = outer lag (midOsc)

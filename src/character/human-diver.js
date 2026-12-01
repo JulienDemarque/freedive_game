@@ -34,6 +34,88 @@ export function aimBonePlusY(bone, worldTarget) {
   bone.quaternion.copy(_qLocal);
 }
 
+const _tip = new THREE.Vector3();
+const _shoulder = new THREE.Vector3();
+const _elbow = new THREE.Vector3();
+const _pole = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _ortho = new THREE.Vector3();
+const _axis = new THREE.Vector3();
+/**
+ * Two-bone IK (Rigify +Y bones): place the wrist/hand origin on `worldTarget`.
+ * When shoulders orbit toward the hands, elbows flex so fingertips stay put
+ * instead of overshooting on a straight-arm aim.
+ *
+ * @param {THREE.Object3D} upper upper_arm
+ * @param {THREE.Object3D | null} forearm
+ * @param {THREE.Object3D | null} hand tip bone (wrist)
+ * @param {THREE.Vector3} worldTarget desired hand world position
+ * @param {THREE.Vector3 | null} [poleWorld] elbow pole hint (world point)
+ */
+export function reachFingertip(upper, forearm, hand, worldTarget, poleWorld = null) {
+  if (!upper) return;
+  if (!forearm) {
+    aimBonePlusY(upper, worldTarget);
+    if (hand) aimBonePlusY(hand, worldTarget);
+    return;
+  }
+
+  upper.updateWorldMatrix(true, false);
+  forearm.updateWorldMatrix(true, false);
+  if (hand) hand.updateWorldMatrix(true, false);
+
+  upper.getWorldPosition(_shoulder);
+  forearm.getWorldPosition(_elbow);
+  const tipBone = hand ?? forearm;
+  tipBone.getWorldPosition(_tip);
+
+  const upperLen = _shoulder.distanceTo(_elbow);
+  const lowerLen = _elbow.distanceTo(_tip);
+  if (upperLen < 1e-6 || lowerLen < 1e-6) {
+    aimBonePlusY(upper, worldTarget);
+    aimBonePlusY(forearm, worldTarget);
+    if (hand) aimBonePlusY(hand, worldTarget);
+    return;
+  }
+
+  _dir.copy(worldTarget).sub(_shoulder);
+  let dist = _dir.length();
+  const maxReach = upperLen + lowerLen - 1e-4;
+  const minReach = Math.abs(upperLen - lowerLen) + 1e-4;
+  if (dist < 1e-8) return;
+  dist = Math.min(maxReach, Math.max(minReach, dist));
+  _dir.multiplyScalar(1 / _dir.length());
+
+  // Law of cosines: angle between shoulder→target and shoulder→elbow.
+  const cosAtShoulder =
+    (upperLen * upperLen + dist * dist - lowerLen * lowerLen) / (2 * upperLen * dist);
+  const bend = Math.acos(Math.min(1, Math.max(-1, cosAtShoulder)));
+
+  // Pole vector defines the elbow plane (default: toward hips / belly).
+  if (poleWorld) _pole.copy(poleWorld).sub(_shoulder);
+  else _pole.set(0, -1, 0);
+  _axis.crossVectors(_dir, _pole);
+  if (_axis.lengthSq() < 1e-10) {
+    _pole.set(0, 0, 1);
+    _axis.crossVectors(_dir, _pole);
+  }
+  _axis.normalize();
+  // Ortho in the bend plane, perpendicular to target dir.
+  _ortho.crossVectors(_axis, _dir).normalize();
+
+  // Elbow = shoulder + upperLen * (dir*cos(bend) + ortho*sin(bend))
+  _elbow
+    .copy(_shoulder)
+    .addScaledVector(_dir, upperLen * Math.cos(bend))
+    .addScaledVector(_ortho, upperLen * Math.sin(bend));
+
+  aimBonePlusY(upper, _elbow);
+  upper.updateWorldMatrix(true, true);
+  aimBonePlusY(forearm, worldTarget);
+  forearm.updateWorldMatrix(true, true);
+  if (hand) aimBonePlusY(hand, worldTarget);
+}
+
 /**
  * Index every named Object3D under `root`.
  * @param {THREE.Object3D} root
@@ -128,8 +210,8 @@ function poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR) 
   if (along.lengthSq() < 1e-8) along.set(0, 1, 0);
   else along.normalize();
 
-  // Target past the crown so hands stack overhead on the centerline.
-  const target = headPos.clone().addScaledVector(along, 0.65);
+  // Target past the crown so hands stack on the swim-axis centerline.
+  const target = headPos.clone().addScaledVector(along, 0.85);
   aimBonePlusY(armL, target);
   aimBonePlusY(armR, target);
   if (forearmL) aimBonePlusY(forearmL, target);
@@ -276,6 +358,47 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     hipsBone.add(belt);
   }
 
+  // Ribcage open/close must NOT scale spine002 — shoulders/arms are descendants
+  // and bone scale made fingertips bounce. Pulse a local volume mesh instead.
+  const chestVolume = new THREE.Mesh(
+    new THREE.SphereGeometry(0.17, 14, 12),
+    new THREE.MeshStandardMaterial({
+      color: 0x1a4a58,
+      roughness: 0.48,
+      metalness: 0.14,
+    })
+  );
+  chestVolume.name = "ChestVolume";
+  chestVolume.position.set(0, 0.04, 0.03);
+  chestVolume.scale.set(1.25, 0.72, 0.9);
+  const chestVolumeBase = {
+    x: chestVolume.scale.x,
+    y: chestVolume.scale.y,
+    z: chestVolume.scale.z,
+  };
+  chestBone.add(chestVolume);
+  // Proxy scale so applyChestOpen's ±open writes relative to the rest ellipsoid.
+  const chestScale = {
+    set x(v) {
+      chestVolume.scale.x = chestVolumeBase.x * v;
+    },
+    get x() {
+      return chestVolume.scale.x / chestVolumeBase.x;
+    },
+    set y(v) {
+      chestVolume.scale.y = chestVolumeBase.y * (v === undefined ? 1 : v);
+    },
+    get y() {
+      return chestVolume.scale.y / chestVolumeBase.y;
+    },
+    set z(v) {
+      chestVolume.scale.z = chestVolumeBase.z * v;
+    },
+    get z() {
+      return chestVolume.scale.z / chestVolumeBase.z;
+    },
+  };
+
   // Slight lateral fill — the CC0 base is very lean at 1.8k tris
   model.scale.set(1.12, 1.0, 1.08);
 
@@ -284,36 +407,29 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
 
   poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR);
 
-  // Fingertip anchor in swimPose space — kick re-aims hands here every frame
-  // so fingertips stay fixed while chest/shoulders undulate behind them.
+  // Per-hand fingertip anchors in swimPose space — re-reached every kick frame
+  // so tips stay fixed while chest opens and shoulders orbit behind them.
   facingFix.updateMatrixWorld(true);
   const tipLWorld = (handL ?? armL).getWorldPosition(new THREE.Vector3());
   const tipRWorld = (handR ?? armR).getWorldPosition(new THREE.Vector3());
-  const fingertipAnchorLocal = tipLWorld.clone().add(tipRWorld).multiplyScalar(0.5);
-  // Nudge slightly past the hands along the streamline (anatomical +Y / head).
-  if (headBone) {
-    const headPos = headBone.getWorldPosition(new THREE.Vector3());
-    const hipPos = hipsBone.getWorldPosition(new THREE.Vector3());
-    const along = headPos.sub(hipPos);
-    if (along.lengthSq() > 1e-8) {
-      along.normalize();
-      fingertipAnchorLocal.addScaledVector(along, 0.12);
-    }
-  }
-  swimPose.worldToLocal(fingertipAnchorLocal);
+  const fingertipAnchorL = tipLWorld.clone();
+  const fingertipAnchorR = tipRWorld.clone();
+  swimPose.worldToLocal(fingertipAnchorL);
+  swimPose.worldToLocal(fingertipAnchorR);
 
   // Plantarflex into the monofin (bind pose is standing ~90° ankle).
   if (shinL && shinR) {
     posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
   }
-  // Collapse foot/toe meshes — any residual plantarflex bulge reads as an
-  // ankle hinge against the shin-line fairing.
+  // Collapse foot/toe bones hard — residual ankle mesh reads as a hinge
+  // against the shin-line fairing (skinned weights still follow bone scale).
   for (const b of [footL, footR, toeL, toeR]) {
-    if (b) b.scale.multiplyScalar(0.05);
+    if (b) b.scale.set(0.001, 0.001, 0.001);
   }
 
-  // Monofin on shinR (near +X cameras): blade −Y continues shin +Y so
-  // shin → pocket → proximal stay colinear. Kick still drives both thighs.
+  // Monofin on shinR (near +X cameras): exact local π flip so monofin −Y
+  // continues shin +Y. Zero world-basis residual. Kick drives both thighs;
+  // wide proximal plank covers both ankles so the far leg can't fake a hinge.
   const { monofin, mid, tip } = createMonofinAssembly();
   const finMount = new THREE.Group();
   finMount.name = "FinMount";
@@ -321,46 +437,42 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   facingFix.updateMatrixWorld(true);
   footL.updateWorldMatrix(true, false);
   footR.updateWorldMatrix(true, false);
-  if (toeL) toeL.updateWorldMatrix(true, false);
-  if (toeR) toeR.updateWorldMatrix(true, false);
 
-  // Prefer shinR: side/crest cameras sit on +X, so the near calf must own
-  // the fin. Mounting on shinL made the near (right) ankle read as a false
-  // hinge against a far-leg fin.
   const shinMount = shinR ?? shinL ?? thighR ?? thighL;
   shinMount.updateWorldMatrix(true, false);
-  const footNear = shinMount === shinR ? footR : footL;
-  const toeNear = shinMount === shinR ? toeR : toeL;
-  const ankle = footNear.getWorldPosition(new THREE.Vector3());
-  const tipPt = (toeNear ?? footNear).getWorldPosition(new THREE.Vector3());
-  const pocketMid = ankle.clone().lerp(tipPt, 0.55);
-  shinMount.worldToLocal(pocketMid);
-  // Fairing on the near-shin centerline; sit slightly past the ankle so the
-  // proximal plate overlaps the calf (no residual ankle silhouette).
-  finMount.position.set(0, pocketMid.y + 0.04, 0);
+  // Ankle station on the mount shin centerline (x=0,z=0). A lateral mid-feet
+  // offset made the fairing look hinged vs the near calf under +X cameras.
+  const ankleMount = (shinMount === shinR ? footR : footL).getWorldPosition(
+    new THREE.Vector3()
+  );
+  shinMount.worldToLocal(ankleMount);
+  finMount.position.set(0, ankleMount.y, 0);
+  // Exact tibia lock: monofin −Y = shin +Y, monofin +X = shin +X (width).
+  // Rx(π) — no setFromRotationMatrix polar noise.
+  finMount.rotation.set(Math.PI, 0, 0);
   shinMount.add(finMount);
-  // Full world basis (not setFromUnitVectors): pin shin +Y (tipward) and
-  // blade width. Keep the basis right-handed: with finY = −shinY we must
-  // also negate shinZ, else setFromRotationMatrix polar-decomposes a
-  // reflection and the proximal ends ~130° off the tibia.
-  {
-    const e = shinMount.matrixWorld.elements;
-    const shinY = new THREE.Vector3(e[4], e[5], e[6]).normalize();
-    let shinX = new THREE.Vector3(e[0], e[1], e[2]).normalize();
-    const shinZ = new THREE.Vector3().crossVectors(shinX, shinY).normalize();
-    shinX = new THREE.Vector3().crossVectors(shinY, shinZ).normalize();
-    // Fin local: +Y toward pocket/knee, −Y tipward (= shin +Y), +X = width.
-    // x × y = shinX × (−shinY) = −shinZ → use −shinZ for +Z.
-    const basis = new THREE.Matrix4().makeBasis(
-      shinX,
-      shinY.clone().negate(),
-      shinZ.clone().negate()
-    );
-    const qWorld = new THREE.Quaternion().setFromRotationMatrix(basis);
-    const qParent = shinMount.getWorldQuaternion(new THREE.Quaternion());
-    finMount.quaternion.copy(qParent).invert().multiply(qWorld);
-  }
   finMount.add(monofin);
+
+  // Far-shin sleeve so the opposite ankle can't read as a false hinge.
+  const farShin = shinMount === shinR ? shinL : shinR;
+  if (farShin && farShin !== shinMount) {
+    const farSleeve = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.7, 0.045),
+      new THREE.MeshStandardMaterial({
+        color: 0x1a4a58,
+        roughness: 0.32,
+        metalness: 0.35,
+      })
+    );
+    farSleeve.name = "MonofinFarShinSleeve";
+    const farAnkle = (farShin === shinR ? footR : footL).getWorldPosition(
+      new THREE.Vector3()
+    );
+    farShin.worldToLocal(farAnkle);
+    // Match monofin local after Rx(π): sleeve sits on shin +Y tipward.
+    farSleeve.position.set(0, farAnkle.y - 0.18, 0);
+    farShin.add(farSleeve);
+  }
 
   // Kick joints: capture post-streamline Euler as base; kick writes deltas.
   // Arms also expose position deltas for shoulder orbit (fingertip anchor).
@@ -404,18 +516,55 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
 
   root.position.set(0, -1.2, 0);
 
+  // Bind-pose arm reach (upper+forearm) — used to pull shoulders back into
+  // range when chest pitch would leave the fingertip anchor unreachable.
+  facingFix.updateMatrixWorld(true);
+  const bindReachL =
+    armL.getWorldPosition(new THREE.Vector3()).distanceTo(
+      (handL ?? forearmL).getWorldPosition(new THREE.Vector3())
+    ) * 0.98;
+  const bindReachR =
+    armR.getWorldPosition(new THREE.Vector3()).distanceTo(
+      (handR ?? forearmR).getWorldPosition(new THREE.Vector3())
+    ) * 0.98;
+
   /**
-   * Re-aim arms at the fixed swimPose fingertip anchor after body undulation
-   * + shoulder shift. Hands stay put; arm↔body angle changes with the orbit.
+   * If a shoulder sits beyond arm length from its tip anchor, slide it back
+   * along the shoulder→tip vector in parent space so two-bone IK can lock.
    */
+  function clampShoulderReach(shoulder, tipWorld, maxReach) {
+    if (!shoulder?.parent) return;
+    shoulder.updateWorldMatrix(true, false);
+    const origin = shoulder.getWorldPosition(new THREE.Vector3());
+    const toTip = tipWorld.clone().sub(origin);
+    const dist = toTip.length();
+    if (dist <= maxReach || dist < 1e-8) return;
+    const overshoot = dist - maxReach;
+    toTip.multiplyScalar(1 / dist);
+    // Move shoulder toward the tip in world, then bake into parent local.
+    const desired = origin.addScaledVector(toTip, overshoot);
+    shoulder.parent.worldToLocal(desired);
+    shoulder.position.copy(desired);
+  }
+
   function anchorFingertips() {
     swimPose.updateMatrixWorld(true);
-    const target = fingertipAnchorLocal.clone();
-    swimPose.localToWorld(target);
-    aimBonePlusY(armL, target);
-    aimBonePlusY(armR, target);
-    if (forearmL) aimBonePlusY(forearmL, target);
-    if (forearmR) aimBonePlusY(forearmR, target);
+    const targetL = fingertipAnchorL.clone();
+    const targetR = fingertipAnchorR.clone();
+    swimPose.localToWorld(targetL);
+    swimPose.localToWorld(targetR);
+    // Pull shoulders into reach first (chest pitch can push them out).
+    if (shoulderL) clampShoulderReach(shoulderL, targetL, bindReachL);
+    if (shoulderR) clampShoulderReach(shoulderR, targetR, bindReachR);
+    swimPose.updateMatrixWorld(true);
+    // Elbow pole toward hips so the bend reads as a streamline tuck, not a side flare.
+    const pole = hipsBone.getWorldPosition(new THREE.Vector3());
+    reachFingertip(armL, forearmL, handL, targetL, pole);
+    reachFingertip(armR, forearmR, handR, targetR, pole);
+    // Keep feet pointed on the tibia line every frame (bind can drift).
+    if (shinL && shinR) {
+      posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
+    }
   }
 
   return {
@@ -429,8 +578,8 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
       tip: tipJoint,
       leftArm,
       rightArm,
-      // Ribcage open/close writes scale on the chest bone.
-      chestScale: chestBone.scale,
+      // Ribcage open/close pulses ChestVolume (not spine002 — arms hang off it).
+      chestScale,
       // Prefer orbiting true shoulder bones (fall back to arm position deltas).
       shoulderL,
       shoulderR,
