@@ -10,15 +10,17 @@ function makeGradientTexture() {
   c.height = 256;
   const g = c.getContext("2d");
   const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "#e2fff8");
-  grad.addColorStop(0.05, "#8ee8df");
-  grad.addColorStop(0.12, "#4ec4c8");
-  grad.addColorStop(0.22, "#2a8aaa");
-  grad.addColorStop(0.36, "#186878");
-  grad.addColorStop(0.5, "#0e4060");
-  grad.addColorStop(0.66, "#082848");
-  grad.addColorStop(0.82, "#041428");
-  grad.addColorStop(1, "#01040c");
+  // Abyss Horizon: warm foam → twilight → cold mid → near-black
+  grad.addColorStop(0, "#f0ffe8");
+  grad.addColorStop(0.04, "#b8f0d8");
+  grad.addColorStop(0.1, "#6ed4c4");
+  grad.addColorStop(0.18, "#3aa8b0");
+  grad.addColorStop(0.28, "#1e7890");
+  grad.addColorStop(0.4, "#145868");
+  grad.addColorStop(0.55, "#0c3858");
+  grad.addColorStop(0.7, "#071e38");
+  grad.addColorStop(0.85, "#040e1c");
+  grad.addColorStop(1, "#010308");
   g.fillStyle = grad;
   g.fillRect(0, 0, 4, 256);
   const tex = new THREE.CanvasTexture(c);
@@ -28,19 +30,33 @@ function makeGradientTexture() {
 
 function makeCausticTexture() {
   const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
+  c.width = 256;
+  c.height = 256;
   const g = c.getContext("2d");
   g.fillStyle = "#000";
-  g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 48; i++) {
-    g.fillStyle = `rgba(200,255,245,${0.04 + Math.random() * 0.09})`;
+  g.fillRect(0, 0, 256, 256);
+  // Organic wavy caustic ribs (cheap, phone-safe)
+  for (let y = 0; y < 256; y += 3) {
+    for (let x = 0; x < 256; x += 3) {
+      const n =
+        Math.sin(x * 0.07 + Math.sin(y * 0.05) * 2.2) *
+        Math.cos(y * 0.06 + Math.sin(x * 0.04) * 1.8);
+      const v = Math.max(0, n);
+      if (v > 0.35) {
+        const a = (v - 0.35) * 0.45;
+        g.fillStyle = `rgba(220,255,210,${a})`;
+        g.fillRect(x, y, 3, 3);
+      }
+    }
+  }
+  for (let i = 0; i < 36; i++) {
+    g.fillStyle = `rgba(255,245,200,${0.03 + Math.random() * 0.07})`;
     g.beginPath();
     g.ellipse(
-      Math.random() * 128,
-      Math.random() * 128,
-      4 + Math.random() * 14,
-      2 + Math.random() * 6,
+      Math.random() * 256,
+      Math.random() * 256,
+      6 + Math.random() * 18,
+      2 + Math.random() * 5,
       Math.random() * Math.PI,
       0,
       Math.PI * 2
@@ -156,6 +172,7 @@ export function createWorld(opts) {
   );
   causticPlane.rotation.x = -Math.PI / 2;
   causticPlane.position.y = -0.6;
+  causticPlane.material.opacity = 0.36;
   scene.add(causticPlane);
 
   const causticGroup = new THREE.Group();
@@ -166,9 +183,9 @@ export function createWorld(opts) {
     const disc = new THREE.Mesh(
       new THREE.CircleGeometry(r, 22),
       new THREE.MeshBasicMaterial({
-        color: deepish ? 0xa8e8f0 : 0xe0fff8,
+        color: deepish ? 0xb8e8d8 : 0xf0ffe0,
         transparent: true,
-        opacity: (deepish ? 0.03 : 0.055) + Math.random() * 0.05,
+        opacity: (deepish ? 0.04 : 0.07) + Math.random() * 0.055,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       })
@@ -212,29 +229,29 @@ export function createWorld(opts) {
     };
     shaftGroup.add(shaft);
   }
-  for (let i = 0; i < 12; i++) {
-    const h = 14 + Math.random() * 22;
+  for (let i = 0; i < 14; i++) {
+    const h = 14 + Math.random() * 24;
     addShaft({
       h,
-      topR: 0.08 + Math.random() * 0.12,
-      botR: 1.2 + Math.random() * 1.6,
+      topR: 0.07 + Math.random() * 0.14,
+      botR: 1.1 + Math.random() * 1.8,
       y: -h * 0.38,
       spread: 18,
-      opacity: 0.045 + Math.random() * 0.04,
-      color: 0xeafef8,
+      opacity: 0.055 + Math.random() * 0.05,
+      color: 0xf2ffe8,
       mid: false,
     });
   }
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 6; i++) {
     const h = 10 + Math.random() * 14;
     addShaft({
       h,
-      topR: 0.06,
-      botR: 0.7 + Math.random() * 0.9,
+      topR: 0.05,
+      botR: 0.65 + Math.random() * 0.85,
       y: -18 - Math.random() * 14 - h * 0.3,
       spread: 14,
-      opacity: 0.028 + Math.random() * 0.025,
-      color: 0xb8e8f0,
+      opacity: 0.022 + Math.random() * 0.02,
+      color: 0x88c0d0,
       mid: true,
     });
   }
@@ -318,10 +335,11 @@ export function createWorld(opts) {
 
   const kelpGroup = new THREE.Group();
   scene.add(kelpGroup);
+  // Brighter silhouette greens so flora reads through fog (Abyss Horizon)
   const kelpMats = [
-    new THREE.MeshStandardMaterial({ color: 0x1f6a52, roughness: 0.72, metalness: 0.04, flatShading: true }),
-    new THREE.MeshStandardMaterial({ color: 0x164a40, roughness: 0.78, metalness: 0.04, flatShading: true }),
-    new THREE.MeshStandardMaterial({ color: 0x0e3a38, roughness: 0.85, metalness: 0.05, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0x2a8a62, roughness: 0.7, metalness: 0.04, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0x1c6a50, roughness: 0.76, metalness: 0.04, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0x124848, roughness: 0.84, metalness: 0.05, flatShading: true }),
   ];
   for (let i = 0; i < 42; i++) {
     const strand = new THREE.Group();
