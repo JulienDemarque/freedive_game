@@ -55,6 +55,8 @@ export const BONE_MAP = {
   rightToe: "toeR",
   leftArm: "upper_armL",
   rightArm: "upper_armR",
+  leftShoulder: "shoulderL",
+  rightShoulder: "shoulderR",
   leftForearm: "forearmL",
   rightForearm: "forearmR",
   leftHand: "handL",
@@ -62,7 +64,6 @@ export const BONE_MAP = {
   neck: "spine004",
   head: "spine005",
 };
-
 /**
  * Resolve a bone (or Object3D) by exact name from a loaded scene root.
  * Also tries sanitizeBoneName(name) when the exact key is missing.

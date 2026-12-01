@@ -248,8 +248,12 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   const thighR = byName.get(BONE_MAP.rightThigh);
   const armL = byName.get(BONE_MAP.leftArm);
   const armR = byName.get(BONE_MAP.rightArm);
+  const shoulderL = byName.get(BONE_MAP.leftShoulder);
+  const shoulderR = byName.get(BONE_MAP.rightShoulder);
   const forearmL = byName.get(BONE_MAP.leftForearm);
   const forearmR = byName.get(BONE_MAP.rightForearm);
+  const handL = byName.get(BONE_MAP.leftHand);
+  const handR = byName.get(BONE_MAP.rightHand);
   const shinL = byName.get(BONE_MAP.leftShin);
   const shinR = byName.get(BONE_MAP.rightShin);
   const footL = byName.get(BONE_MAP.leftFoot);
@@ -280,17 +284,37 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
 
   poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR);
 
+  // Fingertip anchor in swimPose space — kick re-aims hands here every frame
+  // so fingertips stay fixed while chest/shoulders undulate behind them.
+  facingFix.updateMatrixWorld(true);
+  const tipLWorld = (handL ?? armL).getWorldPosition(new THREE.Vector3());
+  const tipRWorld = (handR ?? armR).getWorldPosition(new THREE.Vector3());
+  const fingertipAnchorLocal = tipLWorld.clone().add(tipRWorld).multiplyScalar(0.5);
+  // Nudge slightly past the hands along the streamline (anatomical +Y / head).
+  if (headBone) {
+    const headPos = headBone.getWorldPosition(new THREE.Vector3());
+    const hipPos = hipsBone.getWorldPosition(new THREE.Vector3());
+    const along = headPos.sub(hipPos);
+    if (along.lengthSq() > 1e-8) {
+      along.normalize();
+      fingertipAnchorLocal.addScaledVector(along, 0.12);
+    }
+  }
+  swimPose.worldToLocal(fingertipAnchorLocal);
+
   // Plantarflex into the monofin (bind pose is standing ~90° ankle).
   if (shinL && shinR) {
     posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
   }
+  // Collapse foot/toe meshes — any residual plantarflex bulge reads as an
+  // ankle hinge against the shin-line fairing.
+  for (const b of [footL, footR, toeL, toeR]) {
+    if (b) b.scale.multiplyScalar(0.05);
+  }
 
-  // Monofin on thighL (same bone kick drives as `legs`) so the blade follows
-  // dolphin undulation with the pointed feet. Foot bones now align with the
-  // shin long axis, so the pocket sits on the toes and the blade continues
-  // past them. Rigify thigh +Y → knee/foot; blade mesh extends local −Y, so
-  // flip the mount π about X to trail past the pointed soles.
-  const { monofin, tip } = createMonofinAssembly();
+  // Monofin on shinR (near +X cameras): blade −Y continues shin +Y so
+  // shin → pocket → proximal stay colinear. Kick still drives both thighs.
+  const { monofin, mid, tip } = createMonofinAssembly();
   const finMount = new THREE.Group();
   finMount.name = "FinMount";
 
@@ -299,26 +323,47 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   footR.updateWorldMatrix(true, false);
   if (toeL) toeL.updateWorldMatrix(true, false);
   if (toeR) toeR.updateWorldMatrix(true, false);
-  thighL.updateWorldMatrix(true, false);
 
-  const tipL = (toeL ?? footL).getWorldPosition(new THREE.Vector3());
-  const tipR = (toeR ?? footR).getWorldPosition(new THREE.Vector3());
-  const ankleL = footL.getWorldPosition(new THREE.Vector3());
-  const ankleR = footR.getWorldPosition(new THREE.Vector3());
-  // Pocket center: midway ankles→toes so the capsule wraps pointed feet.
-  const pocketMid = new THREE.Vector3()
-    .addVectors(tipL, tipR)
-    .add(ankleL)
-    .add(ankleR)
-    .multiplyScalar(0.25);
-  thighL.worldToLocal(pocketMid);
-  // Slightly past toes along thigh +Y, then flip so blade −Y continues that way.
-  finMount.position.set(pocketMid.x, pocketMid.y + 0.06, pocketMid.z);
-  finMount.rotation.x = Math.PI;
-  thighL.add(finMount);
+  // Prefer shinR: side/crest cameras sit on +X, so the near calf must own
+  // the fin. Mounting on shinL made the near (right) ankle read as a false
+  // hinge against a far-leg fin.
+  const shinMount = shinR ?? shinL ?? thighR ?? thighL;
+  shinMount.updateWorldMatrix(true, false);
+  const footNear = shinMount === shinR ? footR : footL;
+  const toeNear = shinMount === shinR ? toeR : toeL;
+  const ankle = footNear.getWorldPosition(new THREE.Vector3());
+  const tipPt = (toeNear ?? footNear).getWorldPosition(new THREE.Vector3());
+  const pocketMid = ankle.clone().lerp(tipPt, 0.55);
+  shinMount.worldToLocal(pocketMid);
+  // Fairing on the near-shin centerline; sit slightly past the ankle so the
+  // proximal plate overlaps the calf (no residual ankle silhouette).
+  finMount.position.set(0, pocketMid.y + 0.04, 0);
+  shinMount.add(finMount);
+  // Full world basis (not setFromUnitVectors): pin shin +Y (tipward) and
+  // blade width. Keep the basis right-handed: with finY = −shinY we must
+  // also negate shinZ, else setFromRotationMatrix polar-decomposes a
+  // reflection and the proximal ends ~130° off the tibia.
+  {
+    const e = shinMount.matrixWorld.elements;
+    const shinY = new THREE.Vector3(e[4], e[5], e[6]).normalize();
+    let shinX = new THREE.Vector3(e[0], e[1], e[2]).normalize();
+    const shinZ = new THREE.Vector3().crossVectors(shinX, shinY).normalize();
+    shinX = new THREE.Vector3().crossVectors(shinY, shinZ).normalize();
+    // Fin local: +Y toward pocket/knee, −Y tipward (= shin +Y), +X = width.
+    // x × y = shinX × (−shinY) = −shinZ → use −shinZ for +Z.
+    const basis = new THREE.Matrix4().makeBasis(
+      shinX,
+      shinY.clone().negate(),
+      shinZ.clone().negate()
+    );
+    const qWorld = new THREE.Quaternion().setFromRotationMatrix(basis);
+    const qParent = shinMount.getWorldQuaternion(new THREE.Quaternion());
+    finMount.quaternion.copy(qParent).invert().multiply(qWorld);
+  }
   finMount.add(monofin);
 
   // Kick joints: capture post-streamline Euler as base; kick writes deltas.
+  // Arms also expose position deltas for shoulder orbit (fingertip anchor).
   const hips = offsetJoint(hipsBone, {
     x: hipsBone.rotation.x,
     y: hipsBone.rotation.y,
@@ -344,12 +389,34 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     z: armR.rotation.z,
   });
 
-  // finMount.rotation.x = π flips local X sense — invert kick writes so the
-  // blade whips as a trailing crest, not folding up toward the torso.
-  const monofinJoint = invertXJoint(monofin);
-  const tipJoint = invertXJoint(tip);
+  // Shoulder orbit bases (spine-local +Y toward head / hands).
+  const shoulderBaseL = shoulderL
+    ? { x: shoulderL.position.x, y: shoulderL.position.y, z: shoulderL.position.z }
+    : null;
+  const shoulderBaseR = shoulderR
+    ? { x: shoulderR.position.x, y: shoulderR.position.y, z: shoulderR.position.z }
+    : null;
+
+  // World-aimed mount (no π flip) — write mid/tip angles directly.
+  const monofinJoint = monofin;
+  const midJoint = mid;
+  const tipJoint = tip;
 
   root.position.set(0, -1.2, 0);
+
+  /**
+   * Re-aim arms at the fixed swimPose fingertip anchor after body undulation
+   * + shoulder shift. Hands stay put; arm↔body angle changes with the orbit.
+   */
+  function anchorFingertips() {
+    swimPose.updateMatrixWorld(true);
+    const target = fingertipAnchorLocal.clone();
+    swimPose.localToWorld(target);
+    aimBonePlusY(armL, target);
+    aimBonePlusY(armR, target);
+    if (forearmL) aimBonePlusY(forearmL, target);
+    if (forearmR) aimBonePlusY(forearmR, target);
+  }
 
   return {
     root,
@@ -358,36 +425,20 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
       hips,
       legs,
       monofin: monofinJoint,
+      mid: midJoint,
       tip: tipJoint,
       leftArm,
       rightArm,
+      // Ribcage open/close writes scale on the chest bone.
+      chestScale: chestBone.scale,
+      // Prefer orbiting true shoulder bones (fall back to arm position deltas).
+      shoulderL,
+      shoulderR,
+      shoulderBaseL,
+      shoulderBaseR,
+      anchorFingertips,
     },
     source: "human-glb",
   };
 }
 
-/** Proxy that negates rotation.x writes (for π-flipped fin mounts). */
-function invertXJoint(obj) {
-  return {
-    rotation: {
-      get x() {
-        return -obj.rotation.x;
-      },
-      set x(v) {
-        obj.rotation.x = -v;
-      },
-      get y() {
-        return obj.rotation.y;
-      },
-      set y(v) {
-        obj.rotation.y = v;
-      },
-      get z() {
-        return obj.rotation.z;
-      },
-      set z(v) {
-        obj.rotation.z = v;
-      },
-    },
-  };
-}

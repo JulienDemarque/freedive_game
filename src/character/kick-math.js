@@ -4,9 +4,9 @@
  * Speeds from docs/game-tuning.md + freedive-physics.md:
  * cruise ~1.2 m/s, short bursts ≤~1.8, hard MAX_SPEED 2.2 (never 6–12).
  *
- * Undulation (docs/dolphin-kick-undulation.md): traveling wave with
- * λ ≈ 0.5 BL spatial lags, proximal→distal amp ramp into the tip,
- * tip-aligned crest pulses (downbeat > upbeat), quiet arms on swim axis.
+ * Undulation: λ ≈ 0.5 BL traveling wave + Julien fingertip-anchor pass —
+ * hands nearly fixed in swim space, chest opens/closes, shoulders orbit
+ * (arm↔body angle changes), shin→pocket→proximal colinear, distal tip flex.
  */
 
 /** Sustain between dolphin-kick crests (m/s² along facing at full thrust). */
@@ -62,20 +62,39 @@ export const PEAK_SPEED = MAX_SPEED;
 export const BURST_SPEED = 1.8;
 
 /**
- * Proximal→distal undulation multipliers (× amp on local X).
- * Invariant: chestX < hipsX < legsX ≤ monofinX ≤ tipOsc.
- * Arms near-freeze along swim axis (streamline survives kick writer).
+ * Undulation multipliers (× amp on local X unless noted).
+ *
+ * Fingertip-anchor pass (Julien):
+ * - chest pitches + opens/closes; shoulders shift so arm angle vs body changes
+ * - arms counter chest so fingertips stay near-fixed on the swim axis
+ * - monofin pocket stays colinear with tibia (near-zero monofinX)
+ * - curvature lives in tipOsc (distal blade), tipOsc >> legsX
  */
 export const UNDULATION = Object.freeze({
-  chestX: 0.11,
+  chestX: 0.15,
+  /** Ribcage open/close scale pulse (± fraction of scale). */
+  chestOpen: 0.16,
+  /** Shoulder orbit along streamline toward hands (position delta × amp). */
+  shoulderShift: 0.09,
   hipsX: 0.38,
-  legsX: 0.78,
-  monofinX: 1.15,
-  tipBase: 0.14,
-  tipOsc: 1.35,
-  armX: 0.005,
+  /** Quieter knee so shin→fin colinearity isn’t masked by thigh bend. */
+  legsX: 0.48,
+  /** Pocket locked to shin/legs — do not break tibia→proximal colinearity. */
+  monofinX: 0,
+  /** No static tip bias — feet already plantarflex; distal flex is pure wave. */
+  tipBase: 0,
+  /** Outer tip-edge lag (on top of static pre-curve). */
+  midOsc: 0.45,
+  /**
+   * Distal stack whip. Moderate so pre-curve stays readable as tip flex
+   * without flipping the blade face-on.
+   */
+  tipOsc: 0.85,
+  /** Procedural fallback: armX ≈ −chestX·armCounter + shoulderShift·armFromShoulder */
+  armCounter: 1.0,
+  armFromShoulder: 1.2,
   armZBase: 0.004,
-  armZOsc: 0.003,
+  armZOsc: 0.004,
 });
 
 export function lerp(a, b, t) {
@@ -202,19 +221,29 @@ export function resolveKickThrust(kickPhase, lastKickCrest, thrust, freefallScal
 }
 
 /**
- * Joint rotation samples for the traveling wave (radians on local X unless noted).
- * Spatial λ lags + amp grows into the tip; arms stay near streamline (near-zero).
+ * Joint samples for the traveling wave (radians on local X unless noted).
+ * Fingertips stay near-fixed: arms counter chest pitch while shoulders orbit.
+ * Pocket stays tibia-colinear; tip carries distal blade flex.
  */
 export function undulationSample(phase, amp) {
   const u = UNDULATION;
+  const chestWave = Math.sin(phase - CHEST_LAG);
+  // Shoulders trail the chest crest slightly so open/close leads the orbit.
+  const shoulderWave = Math.sin(phase - CHEST_LAG - 0.22);
+  const chestX = chestWave * amp * u.chestX;
+  const shoulderShift = shoulderWave * amp * u.shoulderShift;
   return {
-    chestX: Math.sin(phase - CHEST_LAG) * amp * u.chestX,
+    chestX,
+    chestOpen: chestWave * amp * u.chestOpen,
+    shoulderShift,
     hipsX: Math.sin(phase - HIPS_LAG) * amp * u.hipsX,
     legsX: Math.sin(phase - LEGS_LAG) * amp * u.legsX,
     monofinX: Math.sin(phase - MONOFIN_CREST_LAG) * amp * u.monofinX,
-    tipX: u.tipBase + Math.sin(phase - TIP_LAG) * amp * u.tipOsc,
-    // Tiny residual only — kick writer should leave streamline arms alone.
-    armX: Math.sin(phase - CHEST_LAG) * amp * u.armX,
-    armZ: u.armZBase + Math.sin(phase - CHEST_LAG) * amp * u.armZOsc,
+    // Two distal hinges lag the pocket so the blade curves past the tibia line.
+    midX: Math.sin(phase - TIP_LAG + 0.28) * amp * u.midOsc,
+    tipX: Math.sin(phase - TIP_LAG) * amp * u.tipOsc,
+    // Counter chest so hands stay on swim axis; shoulder orbit changes arm↔body angle.
+    armX: -chestX * u.armCounter + shoulderShift * u.armFromShoulder,
+    armZ: u.armZBase + chestWave * amp * u.armZOsc,
   };
 }

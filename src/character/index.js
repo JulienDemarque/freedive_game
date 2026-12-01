@@ -5,6 +5,8 @@ export { HUMAN_ASSET, HUMAN_GLB_URL, BONE_MAP, FACING_YAW_FIX, kickBoneNames } f
 export {
   applyDiverOrientation,
   applyKickThrust,
+  applyChestOpen,
+  applyShoulderShift,
   updateDolphinKick,
   updateIdleFlutter,
   THRUST_FORCE,

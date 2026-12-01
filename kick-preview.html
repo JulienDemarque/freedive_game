@@ -32,12 +32,12 @@
 </head>
 <body>
   <div id="grid">
-    <div class="cell" id="c-side"><div class="label">Side kick (λ S-curve)</div></div>
-    <div class="cell" id="c-ots"><div class="label">OTS kick</div></div>
-    <div class="cell" id="c-fin"><div class="label">Fin flex close</div></div>
+    <div class="cell" id="c-side"><div class="label">Side (tip curve + shin line)</div></div>
+    <div class="cell" id="c-ots"><div class="label">OTS tip ventral</div></div>
+    <div class="cell" id="c-fin"><div class="label">Fin: tibia line + distal</div></div>
     <div class="cell" id="c-top"><div class="label">Top kick</div></div>
-    <div class="cell" id="c-dive"><div class="label">Dive pitch kick</div></div>
-    <div class="cell" id="c-crest"><div class="label">Downbeat crest</div></div>
+    <div class="cell" id="c-dive"><div class="label">Dive tip ventral</div></div>
+    <div class="cell" id="c-crest"><div class="label">Crest tip ventral</div></div>
   </div>
   <div id="status">loading…</div>
   <script type="module">
@@ -45,6 +45,8 @@
     import {
       createDiver,
       applyDiverOrientation,
+      applyChestOpen,
+      applyShoulderShift,
       updateDolphinKick,
       CHEST_LAG,
       HIPS_LAG,
@@ -55,14 +57,15 @@
 
     const status = document.getElementById("status");
     const created = await createDiver();
-    status.textContent = `source=${created.source} · λ≈0.5 BL undulation`;
+    status.textContent = `source=${created.source} · fingertip-anchor undulation`;
     document.body.dataset.ready = "1";
 
-    // Diagnostic freezes: chest↔hips S-curve + tip ventral/dorsal (λ map)
-    const S_CURVE_PHASE = HIPS_LAG + Math.PI * 0.5; // hips peak; chest opposite (Δφ≈π)
-    const CHEST_CREST_PHASE = CHEST_LAG + Math.PI * 0.5;
+    // TIP_CURVE: tipOsc≈0 so long proximal stays locked to shin; static
+    // pre-curve on the distal stack still shows tip flex. TIP_VENTRAL adds whip.
     const TIP_VENTRAL_PHASE = TIP_LAG + Math.PI * 1.5;
     const TIP_DORSAL_PHASE = TIP_LAG + Math.PI * 0.5;
+    const TIP_CURVE_PHASE = TIP_LAG + Math.PI; // sin(tip)=0; pre-curve reads cleanly
+    const TIP_WHIP_PHASE = TIP_LAG + Math.PI * 1.2; // partial whip + pre-curve
 
     const views = [
       {
@@ -73,33 +76,46 @@
           return { pos: new THREE.Vector3(p.x + 4.4, p.y + 0.15, p.z + 0.55), look: p.clone().add(new THREE.Vector3(0, -0.05, 0.2)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.08; },
-        freezePhase: S_CURVE_PHASE,
+        // Max tip whip so side silhouette shows distal arc clearly.
+        freezePhase: TIP_VENTRAL_PHASE,
       },
       {
         id: "c-ots",
         cam: (diver) => {
           const p = diver.position.clone();
-          // Higher + farther so body axis reads, not fin-only crop
-          return { pos: new THREE.Vector3(p.x + 0.7, p.y + 1.35, p.z + 3.8), look: p.clone().add(new THREE.Vector3(0, 0.05, -0.9)) };
+          const mount = diver.getObjectByName("FinMount") || diver.getObjectByName("Monofin");
+          const tip = diver.getObjectByName("MonofinTip");
+          const mountP = mount ? mount.getWorldPosition(new THREE.Vector3()) : p.clone();
+          const tipP = tip ? tip.getWorldPosition(new THREE.Vector3()) : mountP.clone();
+          // 3/4 OTS: enough +X to read shin→proximal edge + distal arc,
+          // not top-down onto the flat blade face.
+          const focus = p.clone().lerp(mountP, 0.55).lerp(tipP, 0.15);
+          return {
+            pos: new THREE.Vector3(focus.x + 2.2, focus.y + 1.05, focus.z + 2.4),
+            look: focus,
+          };
         },
-        setup(state) { state.yaw = 0; state.pitch = 0.18; },
+        setup(state) { state.yaw = 0; state.pitch = 0.14; },
         freezePhase: TIP_VENTRAL_PHASE,
       },
       {
         id: "c-fin",
         cam: (diver) => {
           const tip = diver.getObjectByName("MonofinTip");
+          const tipEdge = diver.getObjectByName("MonofinTipEdge");
           const mount = diver.getObjectByName("FinMount") || diver.getObjectByName("Monofin");
           const tipP = tip ? tip.getWorldPosition(new THREE.Vector3()) : diver.position.clone().add(new THREE.Vector3(0, -0.3, 1.4));
+          const edgeP = tipEdge ? tipEdge.getWorldPosition(new THREE.Vector3()) : tipP;
           const mountP = mount ? mount.getWorldPosition(new THREE.Vector3()) : tipP.clone().add(new THREE.Vector3(0, 0.2, -0.6));
-          const mid = tipP.clone().lerp(mountP, 0.45);
+          // Frame shin→proximal straight run + progressive distal arc
+          const focus = mountP.clone().lerp(tipP, 0.45).lerp(edgeP, 0.2);
           return {
-            pos: new THREE.Vector3(mid.x + 1.85, mid.y + 0.35, mid.z + 0.05),
-            look: mid,
+            pos: new THREE.Vector3(focus.x + 2.35, focus.y + 0.05, focus.z + 0.15),
+            look: focus,
           };
         },
-        setup(state) { state.yaw = 0; state.pitch = 0.05; },
-        freezePhase: TIP_VENTRAL_PHASE,
+        setup(state) { state.yaw = 0; state.pitch = 0.04; },
+        freezePhase: TIP_CURVE_PHASE,
       },
       {
         id: "c-top",
@@ -117,16 +133,25 @@
           return { pos: new THREE.Vector3(p.x + 2.5, p.y + 1.5, p.z + 2.3), look: p.clone() };
         },
         setup(state) { state.yaw = 0; state.pitch = 1.05; },
-        freezePhase: CHEST_CREST_PHASE,
+        freezePhase: TIP_WHIP_PHASE,
       },
       {
         id: "c-crest",
         cam: (diver) => {
-          const p = diver.position.clone();
-          return { pos: new THREE.Vector3(p.x + 3.2, p.y + 0.35, p.z + 0.2), look: p.clone().add(new THREE.Vector3(0, -0.15, 0.55)) };
+          const mount = diver.getObjectByName("FinMount") || diver.getObjectByName("Monofin");
+          const tip = diver.getObjectByName("MonofinTip");
+          const mountP = mount ? mount.getWorldPosition(new THREE.Vector3()) : diver.position.clone();
+          const tipP = tip ? tip.getWorldPosition(new THREE.Vector3()) : mountP.clone();
+          const focus = mountP.clone().lerp(tipP, 0.35);
+          // True side orthography on the shin→fin line (avoid foreshortening
+          // that makes the pocket look dipped).
+          return {
+            pos: new THREE.Vector3(focus.x + 2.8, focus.y + 0.05, focus.z),
+            look: focus,
+          };
         },
-        setup(state) { state.yaw = 0; state.pitch = 0.15; },
-        freezePhase: TIP_VENTRAL_PHASE,
+        setup(state) { state.yaw = 0; state.pitch = 0.06; },
+        freezePhase: TIP_CURVE_PHASE,
       },
     ];
 
@@ -184,11 +209,21 @@
       const amp = kickAmplitude(0.95, 1.2);
       const s = undulationSample(phase, amp);
       joints.chest.rotation.x = s.chestX;
+      applyChestOpen(joints, s.chestOpen);
       joints.hips.rotation.x = s.hipsX;
       joints.legs.rotation.x = s.legsX;
       joints.monofin.rotation.x = s.monofinX;
+      if (joints.mid) joints.mid.rotation.x = s.midX;
       joints.tip.rotation.x = s.tipX;
-      // Arms stay on streamline / swim axis (not wave-driven).
+      applyShoulderShift(joints, s.shoulderShift);
+      if (typeof joints.anchorFingertips === "function") {
+        joints.anchorFingertips();
+      } else if (joints.leftArm && joints.rightArm) {
+        joints.leftArm.rotation.x = s.armX;
+        joints.rightArm.rotation.x = s.armX;
+        joints.leftArm.rotation.z = s.armZ;
+        joints.rightArm.rotation.z = -s.armZ;
+      }
     }
 
     function frame() {
@@ -212,11 +247,22 @@
     }
     requestAnimationFrame(frame);
 
-    // Expose for headless capture
+    // Expose for headless capture / axis diagnostics
     window.__kickPreview = {
       cells,
       diver,
       ready: true,
+      poseCell(id) {
+        const c = cells.find((x) => x.id === id);
+        if (!c) return false;
+        c.setup(state);
+        applyDiverOrientation(diver, state, 0.9);
+        applyKickPose(c.freezePhase);
+        updateDolphinKick(joints, state, 0.9, 0);
+        applyKickPose(c.freezePhase);
+        diver.updateMatrixWorld(true);
+        return true;
+      },
       captureCell(id) {
         const c = cells.find((x) => x.id === id);
         if (!c) return null;

@@ -5,11 +5,15 @@
  */
 
 /**
- * Proxy that applies kick deltas on top of a frozen base Euler.
- * updateDolphinKick assigns absolute small angles; we treat those as deltas
- * from the streamline / bind base captured at load.
+ * Proxy that applies kick deltas on top of a frozen base Euler (+ optional
+ * position deltas for shoulder orbit). updateDolphinKick assigns absolute
+ * small angles; we treat those as deltas from the streamline / bind base.
  *
- * @param {{ rotation: { x: number, y: number, z: number } }} bone
+ * @param {{
+ *   rotation: { x: number, y: number, z: number },
+ *   position?: { x: number, y: number, z: number },
+ *   scale?: { x: number, y: number, z: number },
+ * }} bone
  * @param {{ x?: number, y?: number, z?: number }} base
  */
 export function offsetJoint(bone, base = {}) {
@@ -19,6 +23,9 @@ export function offsetJoint(bone, base = {}) {
   bone.rotation.x = bx;
   bone.rotation.y = by;
   bone.rotation.z = bz;
+  const px = bone.position?.x ?? 0;
+  const py = bone.position?.y ?? 0;
+  const pz = bone.position?.z ?? 0;
   return {
     rotation: {
       get x() {
@@ -40,6 +47,33 @@ export function offsetJoint(bone, base = {}) {
         bone.rotation.z = bz + v;
       },
     },
+    position: {
+      get x() {
+        return (bone.position?.x ?? 0) - px;
+      },
+      set x(v) {
+        if (bone.position) bone.position.x = px + v;
+      },
+      get y() {
+        return (bone.position?.y ?? 0) - py;
+      },
+      set y(v) {
+        if (bone.position) bone.position.y = py + v;
+      },
+      get z() {
+        return (bone.position?.z ?? 0) - pz;
+      },
+      set z(v) {
+        if (bone.position) bone.position.z = pz + v;
+      },
+      set(x, y, z) {
+        if (!bone.position) return;
+        bone.position.x = px + x;
+        bone.position.y = py + y;
+        bone.position.z = pz + z;
+      },
+    },
+    scale: bone.scale,
   };
 }
 

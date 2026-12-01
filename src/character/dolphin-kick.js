@@ -39,10 +39,61 @@ export function applyDiverOrientation(root, state, thrust) {
 }
 
 /**
- * Whole-body dolphin undulation: chest → hips → legs → monofin whip.
+ * Ribcage open/close — scale pulse on the chest joint (Group or bone).
+ * @param {object} joints
+ * @param {number} open signed scale delta from undulationSample
+ */
+export function applyChestOpen(joints, open) {
+  const sx = 1 + open;
+  const sz = 1 + open * 0.7;
+  const target = joints.chestScale ?? joints.chest?.scale;
+  if (!target) return;
+  target.x = sx;
+  target.z = sz;
+  if (target.y !== undefined) target.y = 1;
+}
+
+/**
+ * Shoulder orbit along the streamline (toward/away from the fingertip anchor).
+ * Prefers real shoulder bones, then procedural arm bases, then arm position deltas.
+ * @param {object} joints
+ * @param {number} shift
+ */
+export function applyShoulderShift(joints, shift) {
+  // Human GLB: orbit shoulder.L/R along spine-local +Y (toward hands).
+  if (joints.shoulderL && joints.shoulderR && joints.shoulderBaseL && joints.shoulderBaseR) {
+    const bl = joints.shoulderBaseL;
+    const br = joints.shoulderBaseR;
+    joints.shoulderL.position.set(bl.x, bl.y + shift, bl.z);
+    joints.shoulderR.position.set(br.x, br.y + shift, br.z);
+    return;
+  }
+
+  // Procedural diver: arm groups parented under chest
+  if (joints.leftArm && joints.rightArm && joints.shoulderBaseL && joints.shoulderBaseR) {
+    const bl = joints.shoulderBaseL;
+    const br = joints.shoulderBaseR;
+    // Only when bases look like absolute rest positions (procedural Groups)
+    if (!joints.shoulderL && joints.leftArm.position?.set) {
+      joints.leftArm.position.set(bl.x, bl.y + shift, bl.z);
+      joints.rightArm.position.set(br.x, br.y + shift, br.z);
+      return;
+    }
+  }
+
+  // offsetJoint position deltas on upper arms
+  if (joints.leftArm?.position && joints.rightArm?.position) {
+    joints.leftArm.position.y = shift;
+    joints.rightArm.position.y = shift;
+  }
+}
+
+/**
+ * Whole-body dolphin undulation with fingertip anchor.
  * Advances state.kickPhase; call once per frame while diving.
- * λ≈0.5 BL spatial lags + tip-aligned crest come from kick-math undulationSample.
- * Arms stay on the streamline / swim axis (not rewritten by the wave).
+ *
+ * Hands stay near-fixed on the swim axis (arms counter chest); chest
+ * opens/closes; shoulders orbit; shin→pocket colinear; tip flexes distal.
  */
 export function updateDolphinKick(joints, state, thrust, dt) {
   const speed = state.velocity.length();
@@ -51,24 +102,47 @@ export function updateDolphinKick(joints, state, thrust, dt) {
   const s = undulationSample(state.kickPhase, amp);
 
   joints.chest.rotation.x = s.chestX;
+  applyChestOpen(joints, s.chestOpen);
   joints.hips.rotation.x = s.hipsX;
   joints.legs.rotation.x = s.legsX;
+  // Pocket locked to tibia (monofinX ≈ 0); mid+tip curve the distal blade
   joints.monofin.rotation.x = s.monofinX;
+  if (joints.mid) joints.mid.rotation.x = s.midX;
   joints.tip.rotation.x = s.tipX;
-  // Arms: leave poseStreamlineArms / procedural streamline intact.
+
+  // Shoulders orbit first; human GLB then re-aims hands at a fixed swim-space anchor.
+  applyShoulderShift(joints, s.shoulderShift);
+  if (typeof joints.anchorFingertips === "function") {
+    joints.anchorFingertips();
+  } else if (joints.leftArm && joints.rightArm) {
+    joints.leftArm.rotation.x = s.armX;
+    joints.rightArm.rotation.x = s.armX;
+    joints.leftArm.rotation.z = s.armZ;
+    joints.rightArm.rotation.z = -s.armZ;
+  }
 }
 
 /**
  * Soft monofin flutter on the title / idle screen.
- * Quiet chest; distal blade still reads the wave.
+ * Quiet pocket (tibia line); distal tip still reads the wave; mild chest open.
  */
 export function updateIdleFlutter(joints, time) {
   const idle = Math.sin(time * 1.5) * 0.07;
-  joints.chest.rotation.x = idle * 0.11;
+  joints.chest.rotation.x = idle * 0.16;
+  applyChestOpen(joints, idle * 0.07);
   joints.hips.rotation.x = -idle * 0.38; // opposite sign → idle S hint
   joints.legs.rotation.x = idle * 0.72;
-  joints.monofin.rotation.x = idle * 1.1;
-  if (joints.tip) joints.tip.rotation.x = 0.14 + idle * 1.25;
+  joints.monofin.rotation.x = 0;
+  if (joints.mid) joints.mid.rotation.x = idle * 0.45;
+  if (joints.tip) joints.tip.rotation.x = idle * 0.85;
+  applyShoulderShift(joints, idle * 0.05);
+  if (typeof joints.anchorFingertips === "function") {
+    joints.anchorFingertips();
+  } else if (joints.leftArm && joints.rightArm) {
+    const armX = -idle * 0.15;
+    joints.leftArm.rotation.x = armX;
+    joints.rightArm.rotation.x = armX;
+  }
 }
 
 /**
