@@ -8,6 +8,7 @@ Phone-first freedive game: Laya-like steer + thrust, Slice 2 physiology, Slice 3
 
 | Path | Owner |
 | --- | --- |
+| `src/core/` | Core/platform (FG-12) — input, buoyancy, breath/MDR, camera, HUD |
 | `src/atmosphere/` | Slice 3 (FG-5) — fog/light/seabed/kelp/snow/audio |
 | `src/character/` | Monofin (FG-11) — mesh + dolphin kick |
 | `game.js` | Thin bootstrap / wiring |
@@ -38,6 +39,8 @@ Release thrust to glide. Empty O₂ → blackout. Optional soft audio bed (mute 
 npm ci
 npm test
 ```
+
+Watch mode: `npm run test:watch`. CI runs on every PR (`.github/workflows/test.yml`).
 
 ## Slices
 
