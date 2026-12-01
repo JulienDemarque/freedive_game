@@ -25,10 +25,10 @@ function halfSpan(t) {
 }
 
 function thickness(t) {
-  // Path mesh stays thinner proximally — rubber volume comes from the capsule boot.
-  if (t < 0.2) return THREE.MathUtils.lerp(0.055, 0.04, t / 0.2);
-  if (t < 0.4) return THREE.MathUtils.lerp(0.04, 0.02, (t - 0.2) / 0.2);
-  return Math.max(0.005, 0.02 * (1 - (t - 0.4) * 0.95));
+  // Keep enough proximal foil thickness so boot→blade has no paper neck.
+  if (t < 0.22) return THREE.MathUtils.lerp(0.07, 0.045, t / 0.22);
+  if (t < 0.42) return THREE.MathUtils.lerp(0.045, 0.02, (t - 0.22) / 0.2);
+  return Math.max(0.005, 0.02 * (1 - (t - 0.42) * 0.95));
 }
 
 function foilZ(v, thick) {
@@ -98,8 +98,8 @@ export function makeMonofinPathGeometry() {
           // Fair shin → pocket: narrow at sleeve top, full rubber at ankle (y=0).
           const blend = 1 - y / CALF;
           const s = blend * blend * (3 - 2 * blend);
-          hs = THREE.MathUtils.lerp(SHIN_HALF, POCKET_HALF, s);
-          thick = THREE.MathUtils.lerp(0.1, thickness(0), s);
+          hs = THREE.MathUtils.lerp(SHIN_HALF, POCKET_HALF * 0.85, s);
+          thick = THREE.MathUtils.lerp(0.095, 0.08, s);
         } else {
           hs = halfSpan(t);
           thick = thickness(t);
@@ -379,23 +379,21 @@ export function applyFinCurve(joints, midX, tipX) {
 function makeRubberPocketBoot(mat) {
   // Radius (X) vs station (Y): narrow calf entry → fat mid → taper into blade.
   const profile = [
-    new THREE.Vector2(0.035, 0.3),
+    new THREE.Vector2(0.04, 0.32), // calf entry — matches fairing
     new THREE.Vector2(0.07, 0.22),
-    new THREE.Vector2(0.1, 0.12),
-    new THREE.Vector2(0.11, 0.02),
-    new THREE.Vector2(0.1, -0.05),
-    new THREE.Vector2(0.065, -0.11),
-    new THREE.Vector2(0.028, -0.15),
-    new THREE.Vector2(0.0, -0.16),
+    new THREE.Vector2(0.09, 0.1),
+    new THREE.Vector2(0.095, 0.0),
+    new THREE.Vector2(0.08, -0.06),
+    new THREE.Vector2(0.05, -0.12), // taper into blade (no egg)
+    new THREE.Vector2(0.022, -0.17),
+    new THREE.Vector2(0.0, -0.18),
   ];
   const geo = new THREE.LatheGeometry(profile, 28);
   const boot = new THREE.Mesh(geo, mat);
   boot.name = "MonofinFootPocket";
-  // FinMount sits on shinR — left ankle is ~0.16 away; widen enough to cover both.
-  // Flatten Z slightly so side cam reads a boot, not a hoop.
-  boot.scale.set(2.15, 1.02, 0.92);
-  // Bias slightly toward −X (toward the far shin) in mount space.
-  boot.position.set(-0.04, 0.03, 0.012);
+  // Cover both ankles (mount is shinR) without an egg-shaped clown pod.
+  boot.scale.set(1.9, 1.0, 0.86);
+  boot.position.set(-0.035, 0.04, 0.01);
   return boot;
 }
 
@@ -431,10 +429,11 @@ export function createMonofinAssembly() {
   const monofin = new THREE.Group();
   monofin.name = "Monofin";
 
+  // Match wetsuit tone so the pocket doesn't read as a bolted black pod.
   const bootMat = finMat.clone();
-  bootMat.color.set(0x0c2430);
-  bootMat.roughness = 0.62;
-  bootMat.metalness = 0.04;
+  bootMat.color.set(0x1a4a58);
+  bootMat.roughness = 0.55;
+  bootMat.metalness = 0.08;
   monofin.add(makeRubberPocketBoot(bootMat));
 
   // Path-morph blade (thin proximal — boot carries rubber volume).
