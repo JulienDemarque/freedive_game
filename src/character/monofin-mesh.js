@@ -27,6 +27,36 @@ export function makeMonofinBlade() {
   return geo;
 }
 
+/** Proximal stub (neck → mid) — optional mid-blade plate on the pocket. */
+export function makeMonofinProximalBlade() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.02);
+  shape.lineTo(0.14, 0);
+  shape.bezierCurveTo(0.26, -0.02, 0.3, -0.08, 0.28, -0.14);
+  shape.lineTo(-0.28, -0.14);
+  shape.bezierCurveTo(-0.3, -0.08, -0.26, -0.02, -0.14, 0);
+  shape.lineTo(0, 0.02);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.02,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.006,
+    bevelSegments: 2,
+    curveSegments: 12,
+  });
+  geo.translate(0, 0, -0.01);
+  return geo;
+}
+
+/**
+ * Distal crescent in tip-local space (majority of the visible blade).
+ * Parenting under tip makes tipX read as blade flex past the pocket.
+ */
+export function makeMonofinDistalBlade() {
+  return makeMonofinBlade();
+}
+
 /** Shared materials for Depth monofin (body suit materials stay with the mesh). */
 export function createMonofinMaterials() {
   const finMat = new THREE.MeshStandardMaterial({
@@ -51,7 +81,8 @@ export function createMonofinMaterials() {
 }
 
 /**
- * Build monofin hierarchy: neck + blade + tip joint.
+ * Build monofin hierarchy: pocket + neck (+ short proximal) on `monofin`;
+ * main crescent under `tip` so tip rotation curves the blade vs the pocket.
  * Parent the returned `monofin` group under feet / legs.
  * @returns {{ monofin: THREE.Group, tip: THREE.Group }}
  */
@@ -70,19 +101,25 @@ export function createMonofinAssembly() {
   finNeck.position.set(0, -0.03, 0);
   monofin.add(finNeck);
 
-  const blade = new THREE.Mesh(makeMonofinBlade(), bladeMat);
-  blade.position.set(0, -0.04, 0);
-  blade.scale.set(0.95, 1.0, 1);
-  monofin.add(blade);
+  // Short proximal plate stays with the pocket (neck → mid).
+  const proximalBlade = new THREE.Mesh(makeMonofinProximalBlade(), bladeMat);
+  proximalBlade.name = "MonofinProximalBlade";
+  proximalBlade.position.set(0, -0.04, 0);
+  proximalBlade.scale.set(0.95, 1.0, 1);
+  monofin.add(proximalBlade);
 
+  // Tip hinge just past the neck — whole distal crescent flexes with tipX.
   const tip = new THREE.Group();
   tip.name = "MonofinTip";
-  tip.position.set(0, -0.42, 0);
+  tip.position.set(0, -0.12, 0);
   monofin.add(tip);
 
-  const tipEdge = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.035, 0.012), tipMat);
-  tipEdge.position.set(0, -0.06, 0);
-  tip.add(tipEdge);
+  const distalBlade = new THREE.Mesh(makeMonofinDistalBlade(), tipMat);
+  distalBlade.name = "MonofinDistalBlade";
+  // Blade geometry origin at the neck line; tip sits at the flex hinge.
+  distalBlade.position.set(0, 0.02, 0);
+  distalBlade.scale.set(0.95, 1.0, 1);
+  tip.add(distalBlade);
 
   return { monofin, tip };
 }

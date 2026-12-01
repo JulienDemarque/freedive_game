@@ -41,7 +41,8 @@ export function applyDiverOrientation(root, state, thrust) {
 /**
  * Whole-body dolphin undulation: chest → hips → legs → monofin whip.
  * Advances state.kickPhase; call once per frame while diving.
- * Anti-phase hip→fin + tip-aligned crest come from kick-math undulationSample.
+ * λ≈0.5 BL spatial lags + tip-aligned crest come from kick-math undulationSample.
+ * Arms stay on the streamline / swim axis (not rewritten by the wave).
  */
 export function updateDolphinKick(joints, state, thrust, dt) {
   const speed = state.velocity.length();
@@ -54,11 +55,7 @@ export function updateDolphinKick(joints, state, thrust, dt) {
   joints.legs.rotation.x = s.legsX;
   joints.monofin.rotation.x = s.monofinX;
   joints.tip.rotation.x = s.tipX;
-
-  joints.leftArm.rotation.x = s.armX;
-  joints.rightArm.rotation.x = s.armX;
-  joints.leftArm.rotation.z = s.armZ;
-  joints.rightArm.rotation.z = -s.armZ;
+  // Arms: leave poseStreamlineArms / procedural streamline intact.
 }
 
 /**
@@ -67,10 +64,11 @@ export function updateDolphinKick(joints, state, thrust, dt) {
  */
 export function updateIdleFlutter(joints, time) {
   const idle = Math.sin(time * 1.5) * 0.07;
-  joints.chest.rotation.x = idle * 0.12;
-  joints.hips.rotation.x = idle * 0.42;
-  joints.legs.rotation.x = idle * 0.75;
-  joints.monofin.rotation.x = idle * 1.15;
+  joints.chest.rotation.x = idle * 0.11;
+  joints.hips.rotation.x = -idle * 0.38; // opposite sign → idle S hint
+  joints.legs.rotation.x = idle * 0.72;
+  joints.monofin.rotation.x = idle * 1.1;
+  if (joints.tip) joints.tip.rotation.x = 0.14 + idle * 1.25;
 }
 
 /**
