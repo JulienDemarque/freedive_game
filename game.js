@@ -1,42 +1,41 @@
 import * as THREE from "three";
 import { createAtmosphere, createAudioBed } from "./src/atmosphere/index.js";
+import {
+  SURFACE_Y,
+  MAX_VISUAL_DEPTH,
+  HR_SURFACE,
+  CAM_OFFSET,
+  createInputState,
+  stickFromPointer,
+  thrustFromPointer,
+  keyboardAxes,
+  clearAxes,
+  bindHud,
+  setStickVisual,
+  setThrustVisual,
+  updateHud as refreshHud,
+  stepSteer,
+  integrateVelocity,
+  clampVerticalBounds,
+  clampRadialBounds,
+  isUnderwater,
+  stepBreath,
+  updateOverTheShoulderCamera,
+} from "./src/core/index.js";
 
-// --- DOM ---
+// --- DOM / HUD ---
 const canvas = document.getElementById("c");
-const o2Fill = document.getElementById("o2-fill");
-const co2Fill = document.getElementById("co2-fill");
-const hrPulse = document.getElementById("hr-pulse");
-const hrBpm = document.getElementById("hr-bpm");
-const depthEl = document.getElementById("depth-m");
-const speedEl = document.getElementById("speed-ms");
-const speedReadout = document.getElementById("speed-readout");
-const hint = document.getElementById("hint");
-const fail = document.getElementById("fail");
-const failDepth = document.getElementById("fail-depth");
-const touchHint = document.getElementById("touch-hint");
-const controlsEl = document.getElementById("controls");
-const stickKnob = document.getElementById("stick-knob");
-const thrustFill = document.getElementById("thrust-fill");
-const startBtn = document.getElementById("start-btn");
-const retryBtn = document.getElementById("retry-btn");
-
-// --- Tunables ---
-const SURFACE_Y = 0;
-const FREEFALL_DEPTH = 22; // neutral → negative band
-const MAX_VISUAL_DEPTH = 90;
-const O2_DRAIN_PER_SEC = 0.04; // base; MDR / thrust modulate
-const O2_RECOVER_PER_SEC = 0.24;
-const CO2_RISE_PER_SEC = 0.036; // urge builds slower than O₂ empties
-const CO2_RECOVER_PER_SEC = 0.32; // dumps fast at surface
-const HR_SURFACE = 72;
-const HR_MDR_FLOOR = 48; // mild bradycardia feel, not medical
-const THRUST_FORCE = 14;
-const BUOYANCY_SURFACE = 3.2; // clearly positive near surface
-const BUOYANCY_NEUTRAL = 0.05; // near-zero around ~22 m
-const BUOYANCY_DEEP = -3.8; // clearly negative past free-fall
-const DRAG = 1.15;
-const MAX_SPEED = 12;
-const STEER_RATE = 1.55; // rad/s at full stick
+const hud = bindHud();
+const {
+  speedReadout,
+  hint,
+  fail,
+  failDepth,
+  touchHint,
+  controlsEl,
+  startBtn,
+  retryBtn,
+} = hud;
 
 const state = {
   playing: false,
@@ -55,15 +54,7 @@ const state = {
   pitch: 0.35, // nose slightly down
 };
 
-/** @type {{ steerX: number, steerY: number, thrust: number, stickId: number|null, thrustId: number|null }} */
-const input = {
-  steerX: 0,
-  steerY: 0,
-  thrust: 0,
-  stickId: null,
-  thrustId: null,
-};
-
+const input = createInputState();
 const keys = new Set();
 
 const renderer = new THREE.WebGLRenderer({
@@ -155,9 +146,7 @@ diver.add(belt);
 
 diver.position.set(0, -1.2, 0);
 
-// Camera helpers
-const camOffset = new THREE.Vector3(0.7, 1.05, 4.1);
-const lookOffset = new THREE.Vector3(0.15, 0.1, -5.5);
+// Camera helpers (OTS — framing math lives in src/core/camera.js)
 const camPos = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 const lookSmooth = new THREE.Vector3();
@@ -176,15 +165,6 @@ window.addEventListener("resize", resize);
 resize();
 
 // ========== INPUT ==========
-function setStickVisual(x, y) {
-  const max = 32;
-  stickKnob.style.transform = `translate(${x * max}px, ${y * max}px)`;
-}
-function setThrustVisual(t) {
-  thrustFill.style.height = `${Math.round(THREE.MathUtils.clamp(t, 0, 1) * 100)}%`;
-  document.body.classList.toggle("thrusting", t > 0.05);
-}
-
 function pointerInRect(clientX, clientY, el) {
   const r = el.getBoundingClientRect();
   return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
@@ -192,27 +172,17 @@ function pointerInRect(clientX, clientY, el) {
 
 function updateStickFromEvent(clientX, clientY) {
   const base = document.getElementById("stick-base");
-  const r = base.getBoundingClientRect();
-  const cx = r.left + r.width / 2;
-  const cy = r.top + r.height / 2;
-  let x = (clientX - cx) / (r.width * 0.42);
-  let y = (clientY - cy) / (r.height * 0.42);
-  const len = Math.hypot(x, y) || 1;
-  if (len > 1) {
-    x /= len;
-    y /= len;
-  }
+  const { x, y } = stickFromPointer(clientX, clientY, base.getBoundingClientRect());
   input.steerX = x;
   input.steerY = y;
-  setStickVisual(x, y);
+  setStickVisual(hud, x, y);
 }
 
 function updateThrustFromEvent(clientY) {
   const track = document.getElementById("thrust-track");
-  const r = track.getBoundingClientRect();
-  const t = 1 - THREE.MathUtils.clamp((clientY - r.top) / r.height, 0, 1);
+  const t = thrustFromPointer(clientY, track.getBoundingClientRect());
   input.thrust = t;
-  setThrustVisual(t);
+  setThrustVisual(hud, t);
 }
 
 function onPointerDown(e) {
@@ -249,12 +219,12 @@ function onPointerUp(e) {
     input.stickId = null;
     input.steerX = 0;
     input.steerY = 0;
-    setStickVisual(0, 0);
+    setStickVisual(hud, 0, 0);
   }
   if (e.pointerId === input.thrustId) {
     input.thrustId = null;
     input.thrust = 0;
-    setThrustVisual(0);
+    setThrustVisual(hud, 0);
   }
 }
 
@@ -272,31 +242,21 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("blur", () => {
   keys.clear();
-  input.steerX = 0;
-  input.steerY = 0;
-  input.thrust = 0;
-  input.stickId = null;
-  input.thrustId = null;
-  setStickVisual(0, 0);
-  setThrustVisual(0);
+  clearAxes(input);
+  setStickVisual(hud, 0, 0);
+  setThrustVisual(hud, 0);
 });
 
 function pollKeyboard() {
+  const axes = keyboardAxes(keys, input);
   if (input.stickId == null) {
-    let sx = 0;
-    let sy = 0;
-    if (keys.has("ArrowLeft") || keys.has("KeyA")) sx -= 1;
-    if (keys.has("ArrowRight") || keys.has("KeyD")) sx += 1;
-    if (keys.has("ArrowUp") || keys.has("KeyW")) sy -= 1;
-    if (keys.has("ArrowDown") || keys.has("KeyS")) sy += 1;
-    input.steerX = sx;
-    input.steerY = sy;
-    setStickVisual(sx, sy);
+    input.steerX = axes.steerX;
+    input.steerY = axes.steerY;
+    setStickVisual(hud, axes.steerX, axes.steerY);
   }
   if (input.thrustId == null) {
-    const t = keys.has("Space") || keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1 : 0;
-    input.thrust = t;
-    setThrustVisual(t);
+    input.thrust = axes.thrust;
+    setThrustVisual(hud, axes.thrust);
   }
 }
 
@@ -323,8 +283,8 @@ function resetDive() {
   speedReadout.classList.add("show");
   input.steerX = input.steerY = input.thrust = 0;
   input.stickId = input.thrustId = null;
-  setStickVisual(0, 0);
-  setThrustVisual(0);
+  setStickVisual(hud, 0, 0);
+  setThrustVisual(hud, 0);
   updateHud();
 }
 
@@ -332,7 +292,7 @@ function failDive() {
   state.dead = true;
   state.playing = false;
   input.thrust = 0;
-  setThrustVisual(0);
+  setThrustVisual(hud, 0);
   failDepth.textContent = state.maxDepth.toFixed(1);
   fail.classList.remove("hidden");
   touchHint.classList.add("hidden");
@@ -350,47 +310,15 @@ retryBtn.addEventListener("click", (e) => {
   resetDive();
 });
 
-function depthFactor(depth) {
-  const linear = THREE.MathUtils.clamp(depth / MAX_VISUAL_DEPTH, 0, 1);
-  return Math.pow(linear, 0.7);
-}
-function freefallBlend(depth) {
-  // Clearer neutral → negative around ~22 m (0 below ~18, ~0.5 at 22, ~1 by ~28)
-  return THREE.MathUtils.smoothstep(depth, FREEFALL_DEPTH - 4, FREEFALL_DEPTH + 6);
-}
-
-function buoyancyAt(depth) {
-  const ff = freefallBlend(depth);
-  // Two-stage: float → near-neutral at band, then clearly sink
-  if (ff < 0.5) {
-    return THREE.MathUtils.lerp(BUOYANCY_SURFACE, BUOYANCY_NEUTRAL, ff / 0.5);
-  }
-  return THREE.MathUtils.lerp(BUOYANCY_NEUTRAL, BUOYANCY_DEEP, (ff - 0.5) / 0.5);
-}
-
-function mdrLevel(depth, diveTime) {
-  // Mild mammalian dive reflex: depth + time → O₂ sparing / slower HR feel
-  const depthPart = THREE.MathUtils.smoothstep(depth, 4, 28);
-  const timePart = THREE.MathUtils.smoothstep(diveTime, 2, 18);
-  return THREE.MathUtils.clamp(depthPart * 0.55 + timePart * 0.45, 0, 1);
-}
-
 function updateHud() {
-  const o2 = THREE.MathUtils.clamp(state.o2, 0, 1);
-  const co2 = THREE.MathUtils.clamp(state.co2, 0, 1);
-  o2Fill.style.transform = `scaleX(${o2})`;
-  o2Fill.classList.toggle("low", o2 < 0.28);
-  co2Fill.style.transform = `scaleX(${co2})`;
-  co2Fill.classList.toggle("high", co2 > 0.62);
-
-  const bpm = Math.round(state.hr);
-  hrBpm.textContent = String(bpm);
-  hrPulse.classList.toggle("deep", state.mdr > 0.45);
-  const period = THREE.MathUtils.clamp(60 / Math.max(bpm, 1), 0.55, 1.35);
-  hrPulse.style.animationDuration = `${period.toFixed(2)}s`;
-
-  depthEl.textContent = state.depth.toFixed(1);
-  speedEl.textContent = state.velocity.length().toFixed(1);
+  refreshHud(hud, {
+    o2: state.o2,
+    co2: state.co2,
+    hr: state.hr,
+    mdr: state.mdr,
+    depth: state.depth,
+    speed: state.velocity.length(),
+  });
 }
 
 function applyDiverOrientation() {
@@ -420,125 +348,69 @@ function updateDiverAnim(dt) {
 }
 
 function updateCamera(dt) {
-  const speed = state.velocity.length();
-  const ff = freefallBlend(state.depth);
-
-  tmp.copy(camOffset);
-  tmp.z *= 1 + ff * 0.35 + Math.min(speed, 10) * 0.03;
-  tmp.applyQuaternion(diver.quaternion);
-  camPos.copy(diver.position).add(tmp);
-
-  getForward(forward);
-  lookTarget.copy(diver.position).add(forward.multiplyScalar(4.5 + speed * 0.25));
-  lookTarget.y += -0.2 - ff * 0.5;
-
-  if (!lookReady) {
-    lookSmooth.copy(lookTarget);
-    camera.position.copy(camPos);
-    lookReady = true;
-  } else {
-    const posL = 4.4 + Math.min(speed, 8) * 0.12;
-    camera.position.x = THREE.MathUtils.damp(camera.position.x, camPos.x, posL, dt);
-    camera.position.y = THREE.MathUtils.damp(camera.position.y, camPos.y, posL, dt);
-    camera.position.z = THREE.MathUtils.damp(camera.position.z, camPos.z, posL, dt);
-    lookSmooth.x = THREE.MathUtils.damp(lookSmooth.x, lookTarget.x, 5.5, dt);
-    lookSmooth.y = THREE.MathUtils.damp(lookSmooth.y, lookTarget.y, 5.5, dt);
-    lookSmooth.z = THREE.MathUtils.damp(lookSmooth.z, lookTarget.z, 5.5, dt);
-  }
-  camera.lookAt(lookSmooth);
-  camera.fov = THREE.MathUtils.damp(camera.fov, 52 + Math.min(speed, 10) * 0.4 + ff * 2.5, 3, dt);
-  camera.updateProjectionMatrix();
+  lookReady = updateOverTheShoulderCamera({
+    camera,
+    diverPosition: diver.position,
+    diverQuaternion: diver.quaternion,
+    forward,
+    velocityLength: state.velocity.length(),
+    depth: state.depth,
+    dt,
+    lookReady,
+    camOffset: CAM_OFFSET,
+    tmp,
+    camPos,
+    lookTarget,
+    lookSmooth,
+  });
 }
 
 function updatePhysics(dt) {
-  // Steer
-  state.yaw -= input.steerX * STEER_RATE * dt;
-  state.pitch += input.steerY * STEER_RATE * 0.85 * dt;
-  state.pitch = THREE.MathUtils.clamp(state.pitch, -1.15, 1.35);
+  const steered = stepSteer(state.yaw, state.pitch, input.steerX, input.steerY, dt);
+  state.yaw = steered.yaw;
+  state.pitch = steered.pitch;
   applyDiverOrientation();
 
   const depth = Math.max(0, -diver.position.y);
   state.depth = depth;
   state.maxDepth = Math.max(state.maxDepth, depth);
-  const ff = freefallBlend(depth);
 
   getForward(forward);
-  const accel = tmp.set(0, 0, 0);
-
-  // Thrust along facing (Laya-like — aim up + thrust to climb out of free-fall)
-  if (input.thrust > 0.02) {
-    const thrustScale = THREE.MathUtils.lerp(1, 0.72, ff); // sink helps descent; climb still works
-    accel.addScaledVector(forward, THRUST_FORCE * input.thrust * thrustScale);
-  }
-
-  // Buoyancy on world up — clearer neutral → negative around ~22 m
-  accel.y += buoyancyAt(depth);
-
-  // Soft free-fall assist when pitched down deep (glide, not forced blackout)
-  if (ff > 0 && state.pitch > 0.2) {
-    accel.y -= ff * 2.4 * state.pitch;
-  }
-
-  state.velocity.addScaledVector(accel, dt);
-
-  // Drag — slightly less in free-fall so negative buoyancy is felt when gliding
-  const dragMul = (input.thrust > 0.05 ? 1 : 1.12) * THREE.MathUtils.lerp(1, 0.9, ff);
-  const drag = DRAG * (1 + state.velocity.length() * 0.07) * dragMul;
-  state.velocity.multiplyScalar(Math.max(0, 1 - drag * dt));
-  if (state.velocity.length() > MAX_SPEED) {
-    state.velocity.setLength(MAX_SPEED);
-  }
+  integrateVelocity({
+    velocity: state.velocity,
+    forward,
+    thrust: input.thrust,
+    depth,
+    pitch: state.pitch,
+    dt,
+    tmp,
+  });
 
   diver.position.addScaledVector(state.velocity, dt);
+  clampVerticalBounds(diver.position, state.velocity);
+  clampRadialBounds(diver.position, state.velocity);
 
-  // Soft surface
-  if (diver.position.y > SURFACE_Y - 0.4) {
-    diver.position.y = SURFACE_Y - 0.4;
-    if (state.velocity.y > 0) state.velocity.y *= 0.15;
-  }
-  if (diver.position.y < -MAX_VISUAL_DEPTH) {
-    diver.position.y = -MAX_VISUAL_DEPTH;
-    if (state.velocity.y < 0) state.velocity.y = 0;
-  }
-
-  // Soft radial bounds
-  const radial = Math.hypot(diver.position.x, diver.position.z);
-  if (radial > 22) {
-    const s = 22 / radial;
-    diver.position.x *= s;
-    diver.position.z *= s;
-    state.velocity.x *= 0.5;
-    state.velocity.z *= 0.5;
-  }
-
-  // Breath + mammalian dive reflex (feel, not medical sim)
-  const underwater = diver.position.y < SURFACE_Y - 0.45;
-  const thrusting = input.thrust > 0.08;
-  if (underwater) {
-    state.diveTime += dt;
-    state.mdr = mdrLevel(depth, state.diveTime);
-    const effort = 1 + input.thrust * 0.5;
-    const spare = 1 - state.mdr * 0.32; // MDR O₂-sparing
-    state.o2 -= O2_DRAIN_PER_SEC * effort * spare * dt;
-    const urge = 1 - state.mdr * 0.18;
-    state.co2 += CO2_RISE_PER_SEC * effort * urge * dt;
-  } else {
-    state.diveTime = Math.max(0, state.diveTime - dt * 1.8);
-    state.mdr = THREE.MathUtils.damp(state.mdr, 0, 3.5, dt);
-    state.o2 += O2_RECOVER_PER_SEC * dt;
-    state.co2 -= CO2_RECOVER_PER_SEC * dt;
-  }
-  state.o2 = THREE.MathUtils.clamp(state.o2, 0, 1);
-  state.co2 = THREE.MathUtils.clamp(state.co2, 0, 1);
-
-  // HR feel: surface ~72 → MDR floor; thrust bumps it a bit
-  const targetHr =
-    THREE.MathUtils.lerp(HR_SURFACE, HR_MDR_FLOOR, state.mdr) +
-    (thrusting && underwater ? 8 : 0) -
-    state.co2 * 4;
-  state.hr = THREE.MathUtils.damp(state.hr, targetHr, 2.2, dt);
-
-  if (state.o2 <= 0) failDive();
+  const next = stepBreath(
+    {
+      o2: state.o2,
+      co2: state.co2,
+      diveTime: state.diveTime,
+      mdr: state.mdr,
+      hr: state.hr,
+    },
+    {
+      underwater: isUnderwater(diver.position.y),
+      thrust: input.thrust,
+      depth,
+      dt,
+    }
+  );
+  state.o2 = next.o2;
+  state.co2 = next.co2;
+  state.diveTime = next.diveTime;
+  state.mdr = next.mdr;
+  state.hr = next.hr;
+  if (next.blackout) failDive();
 }
 
 function updateFx(dt) {
