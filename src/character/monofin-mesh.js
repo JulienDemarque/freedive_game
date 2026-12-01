@@ -1,136 +1,157 @@
 import * as THREE from "three";
 
 /**
- * Depth-owned crescent monofin blade (procedural).
- * Shape in anatomical XY: width ±X, length down −Y. Thin in Z.
+ * Depth-owned crescent monofin (procedural).
+ *
+ * Scale (shin ≈ 0.5): pocket → tip ≈ 0.55–0.7, tip span ≈ 0.7.
+ * Readable from the side: thick pocket + slight blade dihedral so pure
+ * +X cameras still catch planform (not a paper stick).
+ * Local −Y = tipward. Proximal tibia-locked; mid+tip flex only.
  */
+
 export function makeMonofinBlade() {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0.02);
-  shape.lineTo(0.16, 0);
-  shape.bezierCurveTo(0.38, -0.04, 0.52, -0.22, 0.56, -0.52);
-  shape.bezierCurveTo(0.32, -0.44, 0.14, -0.4, 0, -0.38);
-  shape.bezierCurveTo(-0.14, -0.4, -0.32, -0.44, -0.56, -0.52);
-  shape.bezierCurveTo(-0.52, -0.22, -0.38, -0.04, -0.16, 0);
+  shape.lineTo(0.14, 0);
+  shape.bezierCurveTo(0.3, -0.03, 0.4, -0.14, 0.42, -0.36);
+  shape.bezierCurveTo(0.28, -0.42, 0.12, -0.38, 0, -0.32);
+  shape.bezierCurveTo(-0.12, -0.38, -0.28, -0.42, -0.42, -0.36);
+  shape.bezierCurveTo(-0.4, -0.14, -0.3, -0.03, -0.14, 0);
   shape.lineTo(0, 0.02);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.02,
+    depth: 0.028,
     bevelEnabled: true,
-    bevelThickness: 0.006,
-    bevelSize: 0.01,
+    bevelThickness: 0.004,
+    bevelSize: 0.006,
     bevelSegments: 2,
-    curveSegments: 20,
+    curveSegments: 22,
   });
-  geo.translate(0, 0, -0.01);
+  geo.translate(0, 0, -0.014);
   return geo;
 }
 
-/**
- * Long straight tibia-line fairing. Overlaps shin/pocket and ends at the
- * distal hinge so shin → pocket → proximal stay one straight silhouette.
- */
+/** Short stiff root — shin → pocket → proximal colinear. */
 export function makeMonofinProximalBlade() {
-  // Long rectangular fairing: extends well up the shin so the TOP silhouette
-  // is one continuous edge (no pocket dip that reads as an ankle hinge).
   const shape = new THREE.Shape();
-  shape.moveTo(0, 0.55);
-  shape.lineTo(0.08, 0.54);
-  shape.lineTo(0.18, 0.4);
-  shape.lineTo(0.26, 0.1);
-  shape.lineTo(0.3, -0.82);
-  shape.lineTo(-0.3, -0.82);
-  shape.lineTo(-0.26, 0.1);
-  shape.lineTo(-0.18, 0.4);
-  shape.lineTo(-0.08, 0.54);
-  shape.lineTo(0, 0.55);
+  shape.moveTo(0, 0.12);
+  shape.lineTo(0.11, 0.1);
+  shape.lineTo(0.17, -0.02);
+  shape.lineTo(0.19, -0.14);
+  shape.lineTo(-0.19, -0.14);
+  shape.lineTo(-0.17, -0.02);
+  shape.lineTo(-0.11, 0.1);
+  shape.lineTo(0, 0.12);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.02,
+    depth: 0.04,
     bevelEnabled: true,
-    bevelThickness: 0.001,
-    bevelSize: 0.002,
+    bevelThickness: 0.004,
+    bevelSize: 0.005,
     bevelSegments: 1,
     curveSegments: 4,
   });
-  geo.translate(0, 0, -0.01);
+  geo.translate(0, 0, -0.02);
   return geo;
 }
 
-/** Short rib used for the multi-segment distal curve. */
-export function makeMonofinRibBlade(halfW = 0.4, len = 0.16) {
+export function makeMonofinRibBlade(halfW = 0.28, len = 0.14) {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0.01);
-  shape.lineTo(halfW * 0.92, 0);
+  shape.lineTo(halfW * 0.7, 0);
   shape.lineTo(halfW, -len);
   shape.lineTo(-halfW, -len);
-  shape.lineTo(-halfW * 0.92, 0);
+  shape.lineTo(-halfW * 0.7, 0);
   shape.lineTo(0, 0.01);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.014,
+    depth: 0.028,
     bevelEnabled: true,
-    bevelThickness: 0.002,
-    bevelSize: 0.003,
+    bevelThickness: 0.003,
+    bevelSize: 0.004,
     bevelSegments: 1,
-    curveSegments: 6,
+    curveSegments: 8,
   });
-  geo.translate(0, 0, -0.007);
+  geo.translate(0, 0, -0.014);
   return geo;
 }
 
 export function makeMonofinMidBlade() {
-  return makeMonofinRibBlade(0.42, 0.17);
+  return makeMonofinRibBlade(0.3, 0.14);
 }
 
-export function makeMonofinDistalBlade() {
+/** Half of a swallowtail (mirrored for ±X dihedral wings). */
+export function makeMonofinDistalHalf(sign = 1) {
+  const s = Math.sign(sign) || 1;
   const shape = new THREE.Shape();
   shape.moveTo(0, 0.01);
-  shape.lineTo(0.36, 0);
-  shape.bezierCurveTo(0.58, -0.12, 0.7, -0.34, 0.72, -0.7);
-  shape.bezierCurveTo(0.42, -0.58, 0.14, -0.48, 0, -0.46);
-  shape.bezierCurveTo(-0.14, -0.48, -0.42, -0.58, -0.72, -0.7);
-  shape.bezierCurveTo(-0.7, -0.34, -0.58, -0.12, -0.36, 0);
+  shape.lineTo(s * 0.2, 0);
+  shape.bezierCurveTo(s * 0.32, -0.04, s * 0.38, -0.14, s * 0.4, -0.3);
+  shape.bezierCurveTo(s * 0.3, -0.36, s * 0.14, -0.36, s * 0.04, -0.28);
+  shape.lineTo(0, -0.24);
   shape.lineTo(0, 0.01);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.014,
+    depth: 0.026,
     bevelEnabled: true,
     bevelThickness: 0.003,
-    bevelSize: 0.005,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+    curveSegments: 18,
+  });
+  geo.translate(0, 0, -0.013);
+  return geo;
+}
+
+/** Full swallowtail (flat) — used by tests / callers that want one mesh. */
+export function makeMonofinDistalBlade() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.01);
+  shape.lineTo(0.2, 0);
+  shape.bezierCurveTo(0.32, -0.04, 0.38, -0.14, 0.4, -0.3);
+  shape.bezierCurveTo(0.3, -0.36, 0.14, -0.36, 0.04, -0.28);
+  shape.lineTo(0, -0.24);
+  shape.lineTo(-0.04, -0.28);
+  shape.bezierCurveTo(-0.14, -0.36, -0.3, -0.36, -0.4, -0.3);
+  shape.bezierCurveTo(-0.38, -0.14, -0.32, -0.04, -0.2, 0);
+  shape.lineTo(0, 0.01);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.026,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.004,
     bevelSegments: 2,
     curveSegments: 22,
   });
-  geo.translate(0, 0, -0.007);
+  geo.translate(0, 0, -0.013);
   return geo;
 }
 
 export function createMonofinMaterials() {
   const finMat = new THREE.MeshStandardMaterial({
-    color: 0x0e2a34,
-    roughness: 0.38,
-    metalness: 0.28,
+    color: 0x0c2430,
+    roughness: 0.42,
+    metalness: 0.22,
     side: THREE.DoubleSide,
   });
   const bladeMat = new THREE.MeshStandardMaterial({
     color: 0x1a4a58,
-    roughness: 0.32,
-    metalness: 0.35,
+    roughness: 0.34,
+    metalness: 0.32,
     side: THREE.DoubleSide,
   });
   const tipMat = new THREE.MeshStandardMaterial({
     color: 0x2a6a78,
-    roughness: 0.45,
-    metalness: 0.2,
+    roughness: 0.4,
+    metalness: 0.22,
     side: THREE.DoubleSide,
   });
   return { finMat, bladeMat, tipMat };
 }
 
 /**
- * Shin-line fairing locked on `monofin`. Distal stack under `tip` is a
- * multi-segment static pre-curve (kick does not overwrite those children).
- * tipOsc whips the whole distal stack; midOsc adds outer lag on tipEdge.
+ * Realistic monofin: boot pocket + short tibia root + mid + dihedral crescent.
  *
  * @returns {{ monofin: THREE.Group, mid: THREE.Group, tip: THREE.Group }}
  */
@@ -140,62 +161,80 @@ export function createMonofinAssembly() {
   const monofin = new THREE.Group();
   monofin.name = "Monofin";
 
+  // Boot-like pocket — thick, wide, readable from every angle.
+  const footPocket = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.16, 0.12),
+    finMat
+  );
+  footPocket.name = "MonofinFootPocket";
+  footPocket.position.set(0, 0.03, 0.01);
+  monofin.add(footPocket);
+
+  const heel = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), finMat);
+  heel.name = "MonofinHeel";
+  heel.position.set(0, 0.08, 0.03);
+  heel.scale.set(1.7, 0.75, 0.9);
+  monofin.add(heel);
+
+  const toeCap = new THREE.Mesh(
+    new THREE.BoxGeometry(0.26, 0.08, 0.09),
+    finMat
+  );
+  toeCap.name = "MonofinToeCap";
+  toeCap.position.set(0, -0.04, 0.005);
+  monofin.add(toeCap);
+
+  // Short stiff root (tibia line).
   const proximalBlade = new THREE.Mesh(makeMonofinProximalBlade(), bladeMat);
   proximalBlade.name = "MonofinProximalBlade";
   monofin.add(proximalBlade);
 
-  // Thin calf sleeve flush with the proximal plate — no proud pocket blob.
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.048, 0.5, 12), bladeMat);
+  const sleeve = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.048, 0.056, 0.2, 12),
+    bladeMat
+  );
   sleeve.name = "MonofinShinSleeve";
-  sleeve.position.set(0, 0.28, 0);
+  sleeve.position.set(0, 0.12, 0);
   monofin.add(sleeve);
 
-  // Flat pocket marker only — keep Z thinner than the proximal plate so it
-  // cannot create a top-silhouette dip at the ankle.
-  const footPocket = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.016), finMat);
-  footPocket.name = "MonofinFootPocket";
-  footPocket.position.set(0, 0.08, 0);
-  monofin.add(footPocket);
-
-  // Animated distal hinge — past the long straight fairing.
+  // Distal hinge.
   const tip = new THREE.Group();
   tip.name = "MonofinTip";
-  tip.position.set(0, -0.82, 0);
+  tip.position.set(0, -0.14, 0);
   monofin.add(tip);
 
-  // Multi-segment static pre-curve (~1.05 rad) — many small ribs so the
-  // tip reads as a progressive arc, not one polygonal mid-blade fold.
-  const preBends = [0.14, 0.16, 0.18, 0.2, 0.22];
-  const ribHalfW = [0.38, 0.4, 0.42, 0.44, 0.46];
-  let cursor = tip;
-  for (let i = 0; i < preBends.length; i++) {
-    const seg = new THREE.Group();
-    seg.name = i === 0 ? "MonofinMid" : `MonofinPreCurve${i}`;
-    seg.position.set(0, i === 0 ? 0.01 : -0.12, 0);
-    seg.rotation.x = preBends[i];
-    cursor.add(seg);
-    const rib = new THREE.Mesh(makeMonofinRibBlade(ribHalfW[i], 0.125), bladeMat);
-    rib.position.set(0, 0.004, 0);
-    seg.add(rib);
-    cursor = seg;
-  }
+  // Mid rib — mild static pre-curve; tipOsc does the whip.
+  const midSeg = new THREE.Group();
+  midSeg.name = "MonofinMid";
+  midSeg.position.set(0, 0.004, 0);
+  midSeg.rotation.x = 0.06;
+  tip.add(midSeg);
+  midSeg.add(new THREE.Mesh(makeMonofinRibBlade(0.28, 0.13), bladeMat));
 
-  // Outer animated lag (joints.mid) + crescent tip.
   const tipEdge = new THREE.Group();
   tipEdge.name = "MonofinTipEdge";
-  tipEdge.position.set(0, -0.12, 0);
-  cursor.add(tipEdge);
+  tipEdge.position.set(0, -0.13, 0);
+  midSeg.add(tipEdge);
 
   const tipPre = new THREE.Group();
-  tipPre.rotation.x = 0.28;
+  tipPre.rotation.x = 0.08;
   tipEdge.add(tipPre);
 
-  const distalBlade = new THREE.Mesh(makeMonofinDistalBlade(), tipMat);
-  distalBlade.name = "MonofinDistalBlade";
-  distalBlade.position.set(0, 0.01, 0);
-  distalBlade.scale.set(1.05, 1.15, 1);
-  tipPre.add(distalBlade);
+  // Dihedral wings (±Y roll) so side cameras catch planform, not pure edge.
+  const DIHEDRAL = 0.22; // ~12.5°
+  const wingL = new THREE.Group();
+  wingL.rotation.y = DIHEDRAL;
+  tipPre.add(wingL);
+  const halfL = new THREE.Mesh(makeMonofinDistalHalf(-1), tipMat);
+  halfL.name = "MonofinDistalL";
+  wingL.add(halfL);
 
-  // tip = main distal whip (tipOsc); mid = outer lag (midOsc)
+  const wingR = new THREE.Group();
+  wingR.rotation.y = -DIHEDRAL;
+  tipPre.add(wingR);
+  const halfR = new THREE.Mesh(makeMonofinDistalHalf(1), tipMat);
+  halfR.name = "MonofinDistalR";
+  wingR.add(halfR);
+
   return { monofin, mid: tipEdge, tip };
 }

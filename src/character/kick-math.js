@@ -71,11 +71,12 @@ export const BURST_SPEED = 1.8;
  * - curvature lives in tipOsc (distal blade), tipOsc >> legsX
  */
 export const UNDULATION = Object.freeze({
-  chestX: 0.15,
+  /** Kept modest so shoulders stay inside arm-reach of the fingertip lock. */
+  chestX: 0.11,
   /** Ribcage open/close scale pulse (± fraction of scale). */
-  chestOpen: 0.16,
+  chestOpen: 0.18,
   /** Shoulder orbit along streamline toward hands (position delta × amp). */
-  shoulderShift: 0.09,
+  shoulderShift: 0.08,
   hipsX: 0.38,
   /** Quieter knee so shin→fin colinearity isn’t masked by thigh bend. */
   legsX: 0.48,
@@ -84,12 +85,12 @@ export const UNDULATION = Object.freeze({
   /** No static tip bias — feet already plantarflex; distal flex is pure wave. */
   tipBase: 0,
   /** Outer tip-edge lag (on top of static pre-curve). */
-  midOsc: 0.45,
+  midOsc: 0.55,
   /**
-   * Distal stack whip. Moderate so pre-curve stays readable as tip flex
-   * without flipping the blade face-on.
+   * Distal stack whip — stronger curve past the tibia-locked proximal.
+   * Keep below ~1.1 so the blade doesn't flip face-on at crest.
    */
-  tipOsc: 0.85,
+  tipOsc: 1.05,
   /** Procedural fallback: armX ≈ −chestX·armCounter + shoulderShift·armFromShoulder */
   armCounter: 1.0,
   armFromShoulder: 1.2,

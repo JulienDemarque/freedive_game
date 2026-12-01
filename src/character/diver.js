@@ -72,6 +72,30 @@ export function createMonofinDiver() {
   torso.scale.set(1.1, 1, 0.74);
   chest.add(torso);
 
+  // Chest open/close pulses the torso mesh only — never chest.group scale
+  // (that would move the arm bases and bounce the fingertip anchor).
+  const chestVolumeBase = { x: torso.scale.x, y: torso.scale.y, z: torso.scale.z };
+  const chestScale = {
+    set x(v) {
+      torso.scale.x = chestVolumeBase.x * v;
+    },
+    get x() {
+      return torso.scale.x / chestVolumeBase.x;
+    },
+    set y(v) {
+      torso.scale.y = chestVolumeBase.y * (v === undefined ? 1 : v);
+    },
+    get y() {
+      return torso.scale.y / chestVolumeBase.y;
+    },
+    set z(v) {
+      torso.scale.z = chestVolumeBase.z * v;
+    },
+    get z() {
+      return torso.scale.z / chestVolumeBase.z;
+    },
+  };
+
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), skin);
   head.position.set(0, 0.56, -0.02);
   head.scale.set(0.95, 1.05, 1.05);
@@ -174,7 +198,7 @@ export function createMonofinDiver() {
       rightArm,
       shoulderBaseL,
       shoulderBaseR,
-      chestScale: chest.scale,
+      chestScale,
     },
     source: "procedural",
   };

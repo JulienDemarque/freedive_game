@@ -72,8 +72,8 @@
         id: "c-side",
         cam: (diver) => {
           const p = diver.position.clone();
-          // Pull back + slight aft so chest↔hips S and trailing fin both fit
-          return { pos: new THREE.Vector3(p.x + 4.4, p.y + 0.15, p.z + 0.55), look: p.clone().add(new THREE.Vector3(0, -0.05, 0.2)) };
+          // 3/4 side — enough +Z to catch blade planform (not pure edge-on stick)
+          return { pos: new THREE.Vector3(p.x + 3.8, p.y + 0.35, p.z + 2.2), look: p.clone().add(new THREE.Vector3(0, -0.05, 0.35)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.08; },
         // Max tip whip so side silhouette shows distal arc clearly.
@@ -107,10 +107,10 @@
           const tipP = tip ? tip.getWorldPosition(new THREE.Vector3()) : diver.position.clone().add(new THREE.Vector3(0, -0.3, 1.4));
           const edgeP = tipEdge ? tipEdge.getWorldPosition(new THREE.Vector3()) : tipP;
           const mountP = mount ? mount.getWorldPosition(new THREE.Vector3()) : tipP.clone().add(new THREE.Vector3(0, 0.2, -0.6));
-          // Frame shin→proximal straight run + progressive distal arc
-          const focus = mountP.clone().lerp(tipP, 0.45).lerp(edgeP, 0.2);
+          // 3/4 on shin→pocket + crescent face (not edge-on paper)
+          const focus = mountP.clone().lerp(tipP, 0.4).lerp(edgeP, 0.15);
           return {
-            pos: new THREE.Vector3(focus.x + 2.35, focus.y + 0.05, focus.z + 0.15),
+            pos: new THREE.Vector3(focus.x + 1.9, focus.y + 0.55, focus.z + 1.35),
             look: focus,
           };
         },
@@ -143,10 +143,9 @@
           const mountP = mount ? mount.getWorldPosition(new THREE.Vector3()) : diver.position.clone();
           const tipP = tip ? tip.getWorldPosition(new THREE.Vector3()) : mountP.clone();
           const focus = mountP.clone().lerp(tipP, 0.35);
-          // True side orthography on the shin→fin line (avoid foreshortening
-          // that makes the pocket look dipped).
+          // 3/4 crest — pocket thickness + blade width both readable.
           return {
-            pos: new THREE.Vector3(focus.x + 2.8, focus.y + 0.05, focus.z),
+            pos: new THREE.Vector3(focus.x + 2.2, focus.y + 0.45, focus.z + 1.1),
             look: focus,
           };
         },
