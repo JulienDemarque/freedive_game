@@ -1,20 +1,20 @@
 # Depth — Freedive prototype
 
-Phone-first freedive slice with Laya-like steer + thrust. Aim with the left stick, thrust with the right pad. Breath drains underwater; surface to recover.
+Phone-first freedive game: Laya-like steer + thrust, Slice 2 physiology, modular core + Slice 3 atmosphere.
 
-**Phone deploy:** Vercel static from `main` (not Cursor publish-app).
+**Phone deploy:** Vercel (static from repo root / `main`). Do **not** use Cursor `publish-app`.
 
 ## Layout
 
 | Path | Owner |
 | --- | --- |
-| `src/core/` | Input, buoyancy/physics helpers, breath/MDR, camera, HUD |
-| `src/character/` | Monofin mesh + dolphin kick (parallel worker) |
-| `src/atmosphere/` | Seabed / kelp / fog / light (parallel worker) |
-| `game.js` | Thin bootstrap — scene wiring + loop |
+| `src/core/` | FG-12 — input, buoyancy/physics, breath/MDR, camera, HUD |
+| `src/atmosphere/` | FG-5 Slice 3 — fog/light/seabed/kelp/snow/audio |
+| `src/character/` | FG-11 Monofin — mesh + dolphin kick |
+| `game.js` | Thin bootstrap / wiring |
 | `tests/` | Vitest unit tests for pure systems |
 
-World/diver meshes still live in `game.js` until character / atmosphere PRs land; do not rewrite those workers' directories here.
+See `OWNERSHIP.md`.
 
 ## Play
 
@@ -25,17 +25,6 @@ npm run serve
 
 Open `http://127.0.0.1:8765/`.
 
-## Tests
-
-```bash
-npm install
-npm test
-```
-
-Watch mode: `npm run test:watch`.
-
-CI runs `npm ci` + `npm test` on every PR (see `.github/workflows/ci.yml`).
-
 ## Controls
 
 | Device | Aim | Thrust |
@@ -43,10 +32,22 @@ CI runs `npm ci` + `npm test` on every PR (see `.github/workflows/ci.yml`).
 | Phone | Left stick | Right pad (drag up) |
 | Desktop | WASD / arrows | Space or Shift |
 
-Release thrust to glide. Empty O₂ → blackout.
+Release thrust to glide. Empty O₂ → blackout. Optional soft audio bed (mute toggle).
+
+## Test
+
+```bash
+npm ci
+npm test
+```
+
+Watch mode: `npm run test:watch`.
+
+CI runs `npm ci` + `npm test` on every PR (`.github/workflows/test.yml`).
 
 ## Slices
 
 - **v0 / Slice 1:** vertical hold-kick, fog/light feel
-- **Slice 1b:** steer + thrust, seabed/kelp/fish presence, stronger shafts
-- **Slice 2:** O₂ / CO₂ / MDR physiology on steer-thrust locomotion
+- **Slice 1b:** steer + thrust, seabed/kelp presence
+- **Slice 2:** O₂ + CO₂ + MDR + free-fall buoyancy
+- **Slice 3:** modular atmosphere — depth identity at 5 / 25 / 50 m

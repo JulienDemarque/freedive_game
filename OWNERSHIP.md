@@ -9,4 +9,6 @@
 | `tests/` | Owner of code under test | Pure helpers required |
 | `index.html` / `style.css` | Shared lightly | Atmosphere may add mute control; core may wire HUD ids |
 
-**Rule:** PRs touch foreign dirs only for imports. Core work stays out of `src/atmosphere/` and `src/character/`.
+**Rule:** PRs touch foreign dirs only for imports. Atmosphere stays out of `src/core/` / `src/character/`; core stays out of `src/atmosphere/` / `src/character/`.
+
+**Merge order:** Prefer core platform PR first, then rebase atmosphere onto `main`.
