@@ -14,7 +14,6 @@ import {
   shaftFade,
   shaftTintAtDepth,
   snellWindowOpacity,
-  snellWindowRadius,
   snowFarOpacity,
   snowFarSize,
   snowNearOpacity,
@@ -81,6 +80,10 @@ export function createAtmosphere(opts) {
   scene.add(abyssGlow);
 
   renderer.toneMappingExposure = exposureAtDepth(0);
+  // Phone budget from water-surface-gaming.md — hard-cap DPR at 1
+  if (typeof window !== "undefined") {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
+  }
 
   const world = createWorld({ scene, surfaceY });
 
@@ -117,32 +120,30 @@ export function createAtmosphere(opts) {
     abyssGlow.intensity = abyssGlowScale(depth);
     abyssGlow.position.set(px * 0.2, -48, pz * 0.2 + 2);
 
-    // Surface plane becomes dim TIR blanket; Snell disc is the sky window
-    world.surface.material.opacity = THREE.MathUtils.lerp(0.22, 0.01, Math.min(1, depth / 22));
-    world.surfaceHalo.material.opacity = THREE.MathUtils.lerp(0.1, 0, Math.min(1, depth / 14));
+    // Surface shader: Snell sky luminance + opacity from optics helpers
+    const snellOp = snellWindowOpacity(depth, turbidity);
+    const surfMat = world.surfaceMaterial ?? world.surface.material;
+    if (surfMat?.uniforms) {
+      const { mulB, mulG } = spectralMul(depth, turbidity);
+      surfMat.uniforms.uSkyLum.value = THREE.MathUtils.clamp(0.55 * mulB + 0.35 * mulG, 0.02, 1);
+      surfMat.uniforms.uTurbidity.value = turbidity;
+      surfMat.uniforms.uDepth.value = depth;
+      surfMat.uniforms.uOpacity.value = THREE.MathUtils.clamp(snellOp + 0.2 * (1 - Math.min(1, depth / 18)), 0.04, 0.9);
+      surfMat.uniforms.uUnderColor.value.setHex(fogColorAtDepth(Math.max(depth, 8), turbidity).hex);
+      world.surface.visible = depth < 35 || snellOp > 0.02;
+    }
+    world.surfaceHalo.material.opacity = THREE.MathUtils.lerp(0.06, 0, Math.min(1, depth / 14));
     world.surfaceHalo.visible = depth < 16;
 
-    if (world.snellWindow) {
-      const snellOp = snellWindowOpacity(depth, turbidity);
-      const snellR = snellWindowRadius(depth);
-      const snellScale = snellR / world.snellWindow.userData.baseRadius;
-      world.snellWindow.scale.setScalar(snellScale);
-      world.snellWindow.material.opacity = snellOp;
-      world.snellWindow.visible = snellOp > 0.02 && depth < 30;
-      world.snellWindow.position.x = px * 0.05;
-      world.snellWindow.position.z = pz * 0.05;
-      if (world.snellBlanket) {
-        world.snellBlanket.scale.setScalar(snellScale);
-        const blanket = 0.08 + 0.1 * turbidity;
-        world.snellBlanket.material.opacity = THREE.MathUtils.lerp(blanket, 0.02, Math.min(1, depth / 20));
-        world.snellBlanket.visible = depth < 24;
-        world.snellBlanket.position.x = px * 0.05;
-        world.snellBlanket.position.z = pz * 0.05;
-      }
-    }
-
     const cFade = causticFade(depth, turbidity);
-    world.causticPlane.material.opacity = 0.36 * cFade;
+    const causMat = world.causticMaterial ?? world.causticPlane.material;
+    if (causMat?.uniforms) {
+      causMat.uniforms.uOpacity.value = 0.36 * cFade;
+      causMat.uniforms.uContrast.value = THREE.MathUtils.lerp(1, 0.45, Math.min(1, depth / 22));
+      causMat.uniforms.uTint.value.setHex(depth < 10 ? 0xc8fff8 : 0x88c8e0);
+    } else {
+      world.causticPlane.material.opacity = 0.36 * cFade;
+    }
     world.causticPlane.visible = depth < 28;
 
     world.snowNear.material.opacity = snowNearOpacity(depth, turbidity);
@@ -193,14 +194,15 @@ export function createAtmosphere(opts) {
     const px = diverPos?.x ?? 0;
     const pz = diverPos?.z ?? 0;
 
-    world.causticTex.offset.x = (world.causticTex.offset.x + dt * 0.035) % 1;
-    world.causticTex.offset.y = (world.causticTex.offset.y + dt * 0.022) % 1;
+    const surfMat = world.surfaceMaterial ?? world.surface.material;
+    if (surfMat?.uniforms?.uTime) surfMat.uniforms.uTime.value = time;
+    const causMat = world.causticMaterial ?? world.causticPlane.material;
+    if (causMat?.uniforms?.uTime) causMat.uniforms.uTime.value = time;
     world.causticPlane.position.x = px * 0.15;
     world.causticPlane.position.z = pz * 0.15;
     world.surfaceHalo.rotation.z = time * 0.02;
-    if (world.snellWindow) {
-      world.snellWindow.rotation.z = time * 0.015;
-    }
+    world.surface.position.x = px * 0.04;
+    world.surface.position.z = pz * 0.04;
 
     for (const disc of world.causticGroup.children) {
       const u = disc.userData;

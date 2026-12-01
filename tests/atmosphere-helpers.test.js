@@ -26,6 +26,12 @@ import {
   smoothstep,
   transmission,
 } from "../src/atmosphere/helpers.js";
+import {
+  FRESNEL_F0,
+  GERSTNER_WAVES,
+  WATER_IOR,
+  gerstnerSteepnessSum,
+} from "../src/atmosphere/water-surface-math.js";
 
 describe("depthFactor", () => {
   it("is 0 at surface and rises sub-linearly", () => {
@@ -159,6 +165,19 @@ describe("lights / snell / exposure", () => {
     expect(snellWindowOpacity(3)).toBeGreaterThan(snellWindowOpacity(25));
     expect(snellWindowOpacity(50)).toBeLessThan(0.05);
     expect(snellWindowRadius(10)).toBeGreaterThan(snellWindowRadius(2));
+  });
+});
+
+describe("phone-safe water surface (Gerstner / Snell constants)", () => {
+  it("keeps 4–8 Gerstner waves with steepness budget ≤ 1", () => {
+    expect(GERSTNER_WAVES.length).toBeGreaterThanOrEqual(4);
+    expect(GERSTNER_WAVES.length).toBeLessThanOrEqual(8);
+    expect(gerstnerSteepnessSum()).toBeLessThanOrEqual(1);
+  });
+
+  it("uses water IOR 1.333 and Schlick F0≈0.02", () => {
+    expect(WATER_IOR).toBeCloseTo(1.333, 3);
+    expect(FRESNEL_F0).toBeCloseTo(0.02, 5);
   });
 });
 
