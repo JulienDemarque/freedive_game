@@ -1,6 +1,8 @@
-# Depth — Freedive prototype (v0)
+# Depth — Freedive prototype
 
 Phone-first vertical freedive slice. Hold to kick down, release to float/ascend. Breath drains underwater.
+
+**Slice 1 (feel + light):** impulse kick cadence, smoother OTS camera follow, richer depth fog/shafts.
 
 ## Play
 

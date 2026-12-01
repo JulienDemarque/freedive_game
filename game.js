@@ -15,7 +15,8 @@ const FREEFALL_DEPTH = 22; // meters — soft free-fall threshold
 const MAX_VISUAL_DEPTH = 90;
 const O2_DRAIN_PER_SEC = 0.045; // ~22s full dive if continuous
 const O2_RECOVER_PER_SEC = 0.22;
-const KICK_FORCE = 9.5;
+const KICK_IMPULSE = 16.5; // force at each fin peak while holding
+const KICK_SUSTAIN = 2.2; // light glide force between peaks
 const BUOYANCY_SURFACE = 3.2;
 const BUOYANCY_DEEP = -4.8; // negative = sinks
 const DRAG = 1.35;
@@ -30,6 +31,7 @@ const state = {
   maxDepth: 0,
   vy: 0,
   kickPhase: 0,
+  lastKickCrest: -1,
   time: 0,
 };
 
@@ -58,6 +60,11 @@ scene.add(sun);
 const deepFill = new THREE.AmbientLight(0x061018, 0.15);
 scene.add(deepFill);
 
+// Soft shaft from the surface — intensity falls with depth
+const shaftLight = new THREE.PointLight(0xc8fff4, 1.4, 55, 1.6);
+shaftLight.position.set(0, 2.5, 2);
+scene.add(shaftLight);
+
 // --- Ocean column ---
 const waterGroup = new THREE.Group();
 scene.add(waterGroup);
@@ -68,11 +75,13 @@ function makeGradientTexture() {
   c.height = 256;
   const g = c.getContext("2d");
   const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "#9fe8df");
-  grad.addColorStop(0.12, "#3aa8b8");
-  grad.addColorStop(0.35, "#14607a");
-  grad.addColorStop(0.65, "#0a2f45");
-  grad.addColorStop(1, "#02060c");
+  grad.addColorStop(0, "#b6f2ea");
+  grad.addColorStop(0.08, "#5ec4c8");
+  grad.addColorStop(0.22, "#2a8aaa");
+  grad.addColorStop(0.4, "#14607a");
+  grad.addColorStop(0.62, "#0a2f45");
+  grad.addColorStop(0.82, "#041420");
+  grad.addColorStop(1, "#01040a");
   g.fillStyle = grad;
   g.fillRect(0, 0, 4, 256);
   const tex = new THREE.CanvasTexture(c);
@@ -107,34 +116,65 @@ scene.add(surface);
 // Soft caustic-ish light discs near surface
 const causticGroup = new THREE.Group();
 scene.add(causticGroup);
-for (let i = 0; i < 12; i++) {
-  const r = 1.2 + Math.random() * 2.4;
+for (let i = 0; i < 18; i++) {
+  const r = 1.0 + Math.random() * 2.8;
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(r, 24),
     new THREE.MeshBasicMaterial({
       color: 0xd7fff8,
       transparent: true,
-      opacity: 0.06 + Math.random() * 0.05,
+      opacity: 0.05 + Math.random() * 0.07,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     })
   );
   disc.rotation.x = -Math.PI / 2;
   disc.position.set(
-    (Math.random() - 0.5) * 18,
-    -0.4 - Math.random() * 8,
-    (Math.random() - 0.5) * 18
+    (Math.random() - 0.5) * 20,
+    -0.3 - Math.random() * 14,
+    (Math.random() - 0.5) * 20
   );
   disc.userData = {
     baseY: disc.position.y,
-    speed: 0.2 + Math.random() * 0.4,
+    baseOpacity: disc.material.opacity,
+    speed: 0.18 + Math.random() * 0.45,
     phase: Math.random() * Math.PI * 2,
+    drift: 0.4 + Math.random() * 0.8,
   };
   causticGroup.add(disc);
 }
 
+// Vertical god-ray shafts (near surface only)
+const shaftGroup = new THREE.Group();
+scene.add(shaftGroup);
+for (let i = 0; i < 7; i++) {
+  const h = 10 + Math.random() * 16;
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.15, 1.1 + Math.random() * 0.9, h, 8, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xdffff8,
+      transparent: true,
+      opacity: 0.035 + Math.random() * 0.03,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    })
+  );
+  shaft.position.set(
+    (Math.random() - 0.5) * 14,
+    -h * 0.45 - Math.random() * 2,
+    (Math.random() - 0.5) * 14
+  );
+  shaft.userData = {
+    baseOpacity: shaft.material.opacity,
+    sway: 0.08 + Math.random() * 0.12,
+    phase: Math.random() * Math.PI * 2,
+  };
+  shaftGroup.add(shaft);
+}
+
 // Particulates / marine snow
-const particleCount = 900;
+const particleCount = 1100;
 const pPos = new Float32Array(particleCount * 3);
 for (let i = 0; i < particleCount; i++) {
   pPos[i * 3] = (Math.random() - 0.5) * 40;
@@ -257,12 +297,15 @@ diver.add(belt);
 diver.position.set(0, -0.8, 0);
 diver.rotation.x = 0.15; // slight head-down dive posture
 
-// Camera follow offsets (over-the-shoulder)
-const camOffset = new THREE.Vector3(0.55, 1.15, 3.6);
-const lookOffset = new THREE.Vector3(0.1, 0.2, -4.5);
+// Camera follow (over-the-shoulder) — spring toward local offset + velocity look-ahead
+const camOffset = new THREE.Vector3(0.62, 1.05, 3.85);
+const lookOffset = new THREE.Vector3(0.15, 0.15, -5.2);
 const camPos = new THREE.Vector3();
-const lookAt = new THREE.Vector3();
+const lookTarget = new THREE.Vector3();
+const lookSmooth = new THREE.Vector3();
 const tmp = new THREE.Vector3();
+const velAhead = new THREE.Vector3();
+let lookReady = false;
 
 function resize() {
   const w = window.innerWidth;
@@ -277,6 +320,10 @@ resize();
 function setKicking(on) {
   state.kicking = on && state.playing && !state.dead;
   document.body.classList.toggle("kicking", state.kicking);
+  if (state.kicking) {
+    // Reset crest tracking so the next fin peak fires an impulse promptly
+    state.lastKickCrest = -1;
+  }
 }
 
 function onPointerDown(e) {
@@ -316,6 +363,8 @@ function resetDive() {
   state.maxDepth = 0.8;
   state.vy = -0.4;
   state.kickPhase = 0;
+  state.lastKickCrest = -1;
+  lookReady = false;
   diver.position.set(0, -0.8, 0);
   diver.rotation.set(0.2, 0, 0);
   hint.classList.add("hidden");
@@ -344,8 +393,9 @@ retryBtn.addEventListener("click", (e) => {
 });
 
 function depthFactor(depth) {
-  // 0 at surface → 1 deep
-  return THREE.MathUtils.clamp(depth / MAX_VISUAL_DEPTH, 0, 1);
+  // Non-linear: linger in turquoise, then drop toward abyss
+  const linear = THREE.MathUtils.clamp(depth / MAX_VISUAL_DEPTH, 0, 1);
+  return Math.pow(linear, 0.72);
 }
 
 function freefallBlend(depth) {
@@ -353,21 +403,53 @@ function freefallBlend(depth) {
   return THREE.MathUtils.smoothstep(depth, FREEFALL_DEPTH - 4, FREEFALL_DEPTH + 8);
 }
 
+function lerpChannel(a, b, t) {
+  return Math.round(THREE.MathUtils.lerp(a, b, t));
+}
+
 function updateAtmosphere(depth) {
   const t = depthFactor(depth);
-  const r = THREE.MathUtils.lerp(0x7e, 0x02, t);
-  const g = THREE.MathUtils.lerp(0xc8, 0x06, t);
-  const b = THREE.MathUtils.lerp(0xc3, 0x0c, Math.pow(t, 0.85));
+  // Shallow turquoise → mid cobalt → deep near-black with a cool bias
+  const r = lerpChannel(0x7e, 0x01, t);
+  const g = lerpChannel(0xc8, 0x05, Math.pow(t, 0.9));
+  const b = lerpChannel(0xc3, 0x0e, Math.pow(t, 0.75));
   const color = (r << 16) | (g << 8) | b;
   scene.fog.color.setHex(color);
   renderer.setClearColor(color, 1);
-  // denser fog deeper
-  scene.fog.density = THREE.MathUtils.lerp(0.022, 0.055, t);
-  hemi.intensity = THREE.MathUtils.lerp(0.9, 0.12, t);
-  sun.intensity = THREE.MathUtils.lerp(1.2, 0.05, t);
-  deepFill.intensity = THREE.MathUtils.lerp(0.08, 0.35, t);
-  surface.material.opacity = THREE.MathUtils.lerp(0.4, 0.02, Math.min(1, depth / 25));
-  particles.material.opacity = THREE.MathUtils.lerp(0.5, 0.18, t);
+
+  // Density: clear near surface, thick mid-water, slightly thinner abyss (void feel)
+  const fogT = THREE.MathUtils.smoothstep(depth, 2, 55);
+  const abyss = THREE.MathUtils.smoothstep(depth, 50, 85);
+  scene.fog.density = THREE.MathUtils.lerp(0.018, 0.062, fogT) * (1 - abyss * 0.18);
+
+  hemi.intensity = THREE.MathUtils.lerp(0.95, 0.08, t);
+  hemi.color.setRGB(
+    THREE.MathUtils.lerp(0.72, 0.12, t),
+    THREE.MathUtils.lerp(0.94, 0.22, t),
+    THREE.MathUtils.lerp(0.92, 0.32, t)
+  );
+  sun.intensity = THREE.MathUtils.lerp(1.35, 0.03, Math.pow(t, 0.85));
+  deepFill.intensity = THREE.MathUtils.lerp(0.06, 0.42, t);
+
+  // Surface shaft follows the column and fades with depth
+  shaftLight.position.y = SURFACE_Y + 2.5;
+  shaftLight.intensity = THREE.MathUtils.lerp(1.6, 0.0, THREE.MathUtils.clamp(depth / 28, 0, 1));
+  shaftLight.distance = THREE.MathUtils.lerp(55, 18, t);
+
+  surface.material.opacity = THREE.MathUtils.lerp(0.42, 0.015, Math.min(1, depth / 22));
+  particles.material.opacity = THREE.MathUtils.lerp(0.55, 0.14, t);
+  particles.material.size = THREE.MathUtils.lerp(0.09, 0.045, t);
+
+  const causticFade = THREE.MathUtils.clamp(1 - depth / 18, 0, 1);
+  for (const disc of causticGroup.children) {
+    disc.material.opacity = disc.userData.baseOpacity * causticFade;
+    disc.visible = causticFade > 0.02;
+  }
+  const shaftFade = THREE.MathUtils.clamp(1 - depth / 24, 0, 1);
+  for (const shaft of shaftGroup.children) {
+    shaft.material.opacity = shaft.userData.baseOpacity * shaftFade;
+    shaft.visible = shaftFade > 0.02;
+  }
 }
 
 function updateHud() {
@@ -379,8 +461,10 @@ function updateHud() {
 
 function updateDiverAnim(dt) {
   const kick = state.kicking ? 1 : 0;
-  state.kickPhase += dt * (4.5 + kick * 6);
-  const amp = 0.15 + kick * 0.55;
+  // Hold: strong kick cadence; release: slow glide flutter
+  const cadence = kick ? 5.8 : 2.2;
+  state.kickPhase += dt * cadence;
+  const amp = 0.1 + kick * 0.62;
   const swing = Math.sin(state.kickPhase) * amp;
   leftLeg.rotation.x = swing;
   rightLeg.rotation.x = -swing * 0.85;
@@ -396,21 +480,43 @@ function updateDiverAnim(dt) {
 }
 
 function updateCamera(dt) {
-  // Over-the-shoulder: offset in diver local space, ease toward target
+  const ff = freefallBlend(state.depth);
+  const speed = Math.abs(state.vy);
+  const diveSign = state.vy < 0 ? 1 : -0.35;
+
+  // Shoulder offset in diver space; pull back when deep / fast
   tmp.copy(camOffset);
+  tmp.z *= 1 + ff * 0.4 + Math.min(speed, 10) * 0.025;
+  tmp.y += ff * 0.15;
   tmp.applyQuaternion(diver.quaternion);
   camPos.copy(diver.position).add(tmp);
-  // when deep / freefalling, pull camera a bit farther back
-  const pull = 1 + freefallBlend(state.depth) * 0.35;
-  camPos.z = diver.position.z + camOffset.z * pull;
 
-  lookAt.copy(diver.position).add(lookOffset);
-  lookAt.y += -0.2 - freefallBlend(state.depth) * 0.8;
+  // Look ahead along dive direction so the camera leads the motion
+  velAhead.set(0, -diveSign * (0.6 + speed * 0.18 + ff * 1.1), 0);
+  lookTarget.copy(diver.position).add(lookOffset).add(velAhead);
+  lookTarget.x += diver.position.x * 0.2;
 
-  camera.position.x = THREE.MathUtils.damp(camera.position.x, camPos.x, 3.5, dt);
-  camera.position.y = THREE.MathUtils.damp(camera.position.y, camPos.y, 3.5, dt);
-  camera.position.z = THREE.MathUtils.damp(camera.position.z, camPos.z, 3.5, dt);
-  camera.lookAt(lookAt);
+  if (!lookReady) {
+    lookSmooth.copy(lookTarget);
+    camera.position.copy(camPos);
+    lookReady = true;
+  } else {
+    // Slightly laggy follow — cinematic, still readable character
+    const posLambda = 4.2 + Math.min(speed, 8) * 0.15;
+    const lookLambda = 5.5;
+    camera.position.x = THREE.MathUtils.damp(camera.position.x, camPos.x, posLambda, dt);
+    camera.position.y = THREE.MathUtils.damp(camera.position.y, camPos.y, posLambda, dt);
+    camera.position.z = THREE.MathUtils.damp(camera.position.z, camPos.z, posLambda, dt);
+    lookSmooth.x = THREE.MathUtils.damp(lookSmooth.x, lookTarget.x, lookLambda, dt);
+    lookSmooth.y = THREE.MathUtils.damp(lookSmooth.y, lookTarget.y, lookLambda, dt);
+    lookSmooth.z = THREE.MathUtils.damp(lookSmooth.z, lookTarget.z, lookLambda, dt);
+  }
+
+  camera.lookAt(lookSmooth);
+  // Subtle FOV breathe with speed / depth
+  const targetFov = 52 + Math.min(speed, 10) * 0.35 + ff * 3;
+  camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 3, dt);
+  camera.updateProjectionMatrix();
 }
 
 function updatePhysics(dt) {
@@ -421,18 +527,23 @@ function updatePhysics(dt) {
   const ff = freefallBlend(depth);
   const buoyancy = THREE.MathUtils.lerp(BUOYANCY_SURFACE, BUOYANCY_DEEP, ff);
 
-  let ax = 0;
-  // kick pushes deeper (negative Y)
+  let ax = buoyancy;
+
   if (state.kicking) {
-    // in freefall, less kick needed — still helps a bit
-    const kickScale = THREE.MathUtils.lerp(1, 0.35, ff);
-    ax -= KICK_FORCE * kickScale;
+    // Impulse on each fin crest — readable kick timing, then light sustain
+    const crest = Math.floor((state.kickPhase + Math.PI * 0.5) / Math.PI);
+    const kickScale = THREE.MathUtils.lerp(1, 0.4, ff);
+    if (crest !== state.lastKickCrest) {
+      state.lastKickCrest = crest;
+      state.vy -= KICK_IMPULSE * kickScale * 0.085; // discrete shove
+    }
+    ax -= KICK_SUSTAIN * kickScale;
   }
-  ax += buoyancy;
 
   state.vy += ax * dt;
-  // quadratic-ish drag
-  const drag = DRAG * (1 + Math.abs(state.vy) * 0.08);
+  // quadratic-ish drag — stronger coast when not kicking
+  const dragMul = state.kicking ? 1 : 1.15;
+  const drag = DRAG * dragMul * (1 + Math.abs(state.vy) * 0.08);
   state.vy -= state.vy * drag * dt;
   state.vy = THREE.MathUtils.clamp(state.vy, -MAX_SPEED, MAX_SPEED * 0.65);
 
@@ -474,7 +585,13 @@ function updateFx(dt) {
   for (const disc of causticGroup.children) {
     const u = disc.userData;
     disc.position.y = u.baseY + Math.sin(state.time * u.speed + u.phase) * 0.35;
+    disc.position.x += Math.sin(state.time * u.drift + u.phase) * dt * 0.15;
     disc.rotation.z = state.time * 0.05 + u.phase;
+  }
+  for (const shaft of shaftGroup.children) {
+    const u = shaft.userData;
+    shaft.rotation.z = Math.sin(state.time * u.sway + u.phase) * 0.04;
+    shaft.position.x += Math.sin(state.time * 0.15 + u.phase) * dt * 0.08;
   }
   // drift particles slowly upward relative to diver
   const arr = particles.geometry.attributes.position.array;
