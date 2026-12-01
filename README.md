@@ -1,23 +1,27 @@
 # Depth — Freedive prototype
 
-Phone-first vertical freedive slice. Hold to kick down, release to float/ascend. Breath drains underwater.
+Phone-first freedive slice with Laya-like steer + thrust. Aim with the left stick, thrust with the right pad. Breath drains underwater; surface to recover.
 
-**Slice 1 (feel + light):** impulse kick cadence, smoother OTS camera follow, richer depth fog/shafts.
+**Live:** https://depth-dive.apps.grok.bot
 
 ## Play
-
-Open `index.html` via a local static server (ES modules require HTTP), or use the published Cursor app URL.
 
 ```bash
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-Then open `http://127.0.0.1:8765/`.
+Open `http://127.0.0.1:8765/`.
 
 ## Controls
 
-- **Hold** anywhere (or Space / ↓) — kick / glide down
-- **Release** — slow and float / drift up
-- Surface near 0 m to recover O₂; empty O₂ = blackout
+| Device | Aim | Thrust |
+| --- | --- | --- |
+| Phone | Left stick | Right pad (drag up) |
+| Desktop | WASD / arrows | Space or Shift |
 
-See project notes in the Freedive game store docs for simulated vs placeholder detail.
+Release thrust to glide. Empty O₂ → blackout.
+
+## Slices
+
+- **v0 / Slice 1:** vertical hold-kick, fog/light feel
+- **Slice 1b:** steer + thrust, seabed/kelp/fish presence, stronger shafts
