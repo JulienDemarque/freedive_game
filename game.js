@@ -15,8 +15,8 @@ const FREEFALL_DEPTH = 22; // meters — soft free-fall threshold
 const MAX_VISUAL_DEPTH = 90;
 const O2_DRAIN_PER_SEC = 0.045; // ~22s full dive if continuous
 const O2_RECOVER_PER_SEC = 0.22;
-const KICK_IMPULSE = 16.5; // force at each fin peak while holding
-const KICK_SUSTAIN = 2.2; // light glide force between peaks
+const KICK_IMPULSE = 28; // shove at each fin peak while holding
+const KICK_SUSTAIN = 5.5; // coast force between peaks (avg ≈ prior continuous kick)
 const BUOYANCY_SURFACE = 3.2;
 const BUOYANCY_DEEP = -4.8; // negative = sinks
 const DRAG = 1.35;
