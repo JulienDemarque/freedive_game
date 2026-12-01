@@ -29,12 +29,15 @@
           <span class="meter-label">O₂</span>
           <div class="meter-track"><div id="o2-fill" class="meter-fill"></div></div>
         </div>
+        <div id="speed-readout" class="hidden-until-play">
+          <span id="speed-ms">0.0</span><span class="unit">m/s</span>
+        </div>
         <div id="depth-readout"><span id="depth-m">0</span><span class="unit">m</span></div>
       </div>
 
       <div id="hint" class="panel">
         <p class="brand">Depth</p>
-        <p class="sub">Hold to kick down · release to float</p>
+        <p class="sub">Left stick aim · right pad thrust<br/>Release to glide · surface to breathe</p>
         <button id="start-btn" type="button">Dive</button>
       </div>
 
@@ -45,7 +48,18 @@
         <button id="retry-btn" type="button">Try again</button>
       </div>
 
-      <div id="touch-hint" class="hidden">Hold anywhere to kick</div>
+      <div id="touch-hint" class="hidden">Left: aim · Right: thrust</div>
+
+      <div id="controls" class="hidden" aria-hidden="true">
+        <div id="stick-zone" class="control-zone">
+          <div id="stick-base"><div id="stick-knob"></div></div>
+          <span class="control-label">Aim</span>
+        </div>
+        <div id="thrust-zone" class="control-zone">
+          <div id="thrust-track"><div id="thrust-fill"></div></div>
+          <span class="control-label">Thrust</span>
+        </div>
+      </div>
     </div>
   </div>
 
