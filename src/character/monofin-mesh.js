@@ -92,9 +92,11 @@ export function createMonofinAssembly() {
   const monofin = new THREE.Group();
   monofin.name = "Monofin";
 
-  const footPocket = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.06, 4, 10), finMat);
-  footPocket.position.set(0, 0.04, 0);
-  footPocket.scale.set(1.55, 0.7, 1.1);
+  // Elongated pocket for plantarflexed feet: long along blade axis (local Y),
+  // wide ±X for both feet, thin in Z — not a standing-heel bulb.
+  const footPocket = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.16, 4, 10), finMat);
+  footPocket.position.set(0, 0.1, 0);
+  footPocket.scale.set(1.85, 1.05, 0.85);
   monofin.add(footPocket);
 
   const finNeck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.1), finMat);

@@ -51,6 +51,8 @@ export const BONE_MAP = {
   rightShin: "shinR",
   leftFoot: "footL",
   rightFoot: "footR",
+  leftToe: "toeL",
+  rightToe: "toeR",
   leftArm: "upper_armL",
   rightArm: "upper_armR",
   leftForearm: "forearmL",

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Depth — pointed feet QA</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #041820; color: #cfe; font: 14px/1.3 system-ui, sans-serif; }
+    #grid { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr; height: 100%; gap: 2px; }
+    .cell { position: relative; background: #062a36; overflow: hidden; }
+    canvas { width: 100% !important; height: 100% !important; display: block; }
+    .label {
+      position: absolute; left: 10px; top: 8px; z-index: 2;
+      background: rgba(0,0,0,.45); padding: 4px 8px; border-radius: 4px;
+      letter-spacing: .04em; text-transform: uppercase; font-size: 11px;
+    }
+    #status { position: fixed; right: 12px; bottom: 10px; z-index: 3; opacity: .8; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="grid">
+    <div class="cell" id="c-side"><div class="label">Feet side close</div></div>
+    <div class="cell" id="c-ots"><div class="label">Feet OTS close</div></div>
+    <div class="cell" id="c-top"><div class="label">Feet top close</div></div>
+    <div class="cell" id="c-full"><div class="label">Full side</div></div>
+    <div class="cell" id="c-kick"><div class="label">Kick crest feet</div></div>
+    <div class="cell" id="c-dive"><div class="label">Dive feet</div></div>
+  </div>
+  <div id="status">loading…</div>
+  <script type="module">
+    import * as THREE from "three";
+    import { createDiver, applyDiverOrientation, updateDolphinKick } from "./src/character/index.js";
+
+    const status = document.getElementById("status");
+    const created = await createDiver();
+    status.textContent = `source=${created.source}`;
+
+    function feetFocus(diver) {
+      const toe = diver.getObjectByName("toeL") || diver.getObjectByName("footL");
+      const p = toe.getWorldPosition(new THREE.Vector3());
+      return p;
+    }
+
+    const views = [
+      {
+        id: "c-side",
+        cam: (diver) => {
+          const f = feetFocus(diver);
+          return { pos: new THREE.Vector3(f.x + 1.35, f.y + 0.15, f.z), look: f.clone() };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.12; },
+        kick: false,
+      },
+      {
+        id: "c-ots",
+        cam: (diver) => {
+          const f = feetFocus(diver);
+          return { pos: new THREE.Vector3(f.x + 0.25, f.y + 0.55, f.z + 1.4), look: f.clone().add(new THREE.Vector3(0, 0, -0.4)) };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.15; },
+        kick: false,
+      },
+      {
+        id: "c-top",
+        cam: (diver) => {
+          const f = feetFocus(diver);
+          return { pos: new THREE.Vector3(f.x, f.y + 1.5, f.z + 0.15), look: f.clone() };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.1; },
+        kick: false,
+      },
+      {
+        id: "c-full",
+        cam: (diver) => {
+          const p = diver.position.clone();
+          return { pos: new THREE.Vector3(p.x + 3.2, p.y + 0.4, p.z), look: p.clone().add(new THREE.Vector3(0, 0.1, 0)) };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.15; },
+        kick: false,
+      },
+      {
+        id: "c-kick",
+        cam: (diver) => {
+          const f = feetFocus(diver);
+          return { pos: new THREE.Vector3(f.x + 1.5, f.y + 0.2, f.z + 0.2), look: f.clone() };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 0.2; },
+        kick: true,
+      },
+      {
+        id: "c-dive",
+        cam: (diver) => {
+          const f = feetFocus(diver);
+          return { pos: new THREE.Vector3(f.x + 1.2, f.y + 0.9, f.z + 1.0), look: f.clone() };
+        },
+        setup(state) { state.yaw = 0; state.pitch = 1.05; },
+        kick: true,
+      },
+    ];
+
+    const water = 0x1a5a68;
+    const cells = views.map((v) => {
+      const host = document.getElementById(v.id);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setClearColor(water, 1);
+      host.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.add(new THREE.AmbientLight(0xb8e0ef, 0.75));
+      const key = new THREE.DirectionalLight(0xffffff, 1.15);
+      key.position.set(2, 4, 3);
+      scene.add(key);
+      const fill = new THREE.DirectionalLight(0x88ccee, 0.5);
+      fill.position.set(-3, 1, -2);
+      scene.add(fill);
+
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 100);
+      const floor = new THREE.GridHelper(6, 12, 0x2ec4b6, 0x0e3038);
+      floor.position.y = -2.2;
+      scene.add(floor);
+
+      return { ...v, host, renderer, scene, camera };
+    });
+
+    const diver = created.root;
+    const joints = created.joints;
+    const state = {
+      yaw: 0,
+      pitch: 0.2,
+      kickPhase: Math.PI * 0.5,
+      velocity: new THREE.Vector3(0, 0, -1.2),
+      lastKickCrest: -1,
+    };
+
+    function resize() {
+      for (const c of cells) {
+        const w = c.host.clientWidth;
+        const h = c.host.clientHeight;
+        c.renderer.setSize(w, h, false);
+        c.camera.aspect = w / Math.max(h, 1);
+        c.camera.updateProjectionMatrix();
+      }
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    let frames = 0;
+    function frame(now) {
+      const dt = Math.min(0.05, (now - (frame.prev || now)) / 1000);
+      frame.prev = now;
+      frames++;
+
+      for (const c of cells) {
+        c.setup(state);
+        applyDiverOrientation(diver, state, c.kick ? 0.85 : 0.15);
+        if (c.kick) {
+          state.kickPhase = Math.PI * 0.5 + frames * 0.02;
+          updateDolphinKick(joints, state, 0.9, dt);
+        } else {
+          joints.chest.rotation.x = 0;
+          joints.hips.rotation.x = 0;
+          joints.legs.rotation.x = 0;
+          joints.monofin.rotation.x = 0;
+          joints.tip.rotation.x = 0;
+          joints.leftArm.rotation.x = 0;
+          joints.rightArm.rotation.x = 0;
+          joints.leftArm.rotation.z = 0;
+          joints.rightArm.rotation.z = 0;
+        }
+
+        if (diver.parent) diver.parent.remove(diver);
+        c.scene.add(diver);
+
+        // Shin→toe axis helper (should be nearly colinear when pointed)
+        let axis = c.scene.getObjectByName("shinToe");
+        if (!axis) {
+          axis = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 0.6, 0xffee55);
+          axis.name = "shinToe";
+          c.scene.add(axis);
+        }
+        const shin = diver.getObjectByName("shinL");
+        const toe = diver.getObjectByName("toeL") || diver.getObjectByName("footL");
+        if (shin && toe) {
+          const sp = shin.getWorldPosition(new THREE.Vector3());
+          const tp = toe.getWorldPosition(new THREE.Vector3());
+          const dir = tp.clone().sub(sp).normalize();
+          axis.position.copy(sp);
+          axis.setDirection(dir);
+          axis.setLength(sp.distanceTo(tp) + 0.35, 0.08, 0.05);
+        }
+
+        const { pos, look } = c.cam(diver);
+        c.camera.position.copy(pos);
+        c.camera.lookAt(look);
+        c.renderer.render(c.scene, c.camera);
+      }
+      if (frames < 40) requestAnimationFrame(frame);
+      else status.textContent = `source=${created.source} ready`;
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
