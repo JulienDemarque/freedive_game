@@ -3,6 +3,7 @@ export { createMonofinDiver, createDiver } from "./diver.js";
 export {
   createHumanMonofinDiver,
   aimBonePlusY,
+  aimBoneAlongRest,
   reachFingertip,
   posePointedFeet,
 } from "./human-diver.js";

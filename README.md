@@ -57,13 +57,14 @@ Watch mode: `npm run test:watch`. CI runs on every PR (`.github/workflows/test.y
 - **Slice 2:** O₂ + CO₂ + MDR + free-fall buoyancy
 - **Slice 3:** modular atmosphere — depth identity at 5 / 25 / 50 m
 - **Monofin (FG-11):** `src/character/` dolphin-kick + kick-math tests
-- **Human diver (FG-21):** CC0 male base GLB + Depth-owned monofin; bones driven by kick-math; procedural fallback
+- **Human diver (FG-21 / FG-37):** CC0 MakeHuman anatomical GLB + Depth-owned monofin; bones driven by kick-math; procedural fallback
 
 ## Character license
 
 | Asset | License | Notes |
 | --- | --- | --- |
-| [`assets/character/male-base.glb`](assets/character/male-base.glb) | **CC0 1.0** | “Male Base Mesh” by [orange-juice-games](https://orange-juice-games.itch.io/male-base-mesh); mirror [BoQsc/Godot-3D-Male-Base-Mesh](https://github.com/BoQsc/Godot-3D-Male-Base-Mesh). Full waiver: [`assets/character/LICENSE-male-base.txt`](assets/character/LICENSE-male-base.txt). ~1.8k tris, Mixamo/Rigify-style bones. |
+| [`assets/character/anatomical-human.glb`](assets/character/anatomical-human.glb) | **CC0 1.0** | MakeHuman Community hm08 body + default skeleton/weights; packaged as Schmoove `anatomical.glb`. Full waiver: [`assets/character/LICENSE-anatomical-human.txt`](assets/character/LICENSE-anatomical-human.txt). ~20k tris, 19-bone skin. |
+| [`assets/character/male-base.glb`](assets/character/male-base.glb) | **CC0 1.0** | Legacy orange-juice-games male base (~1.8k tris) — unused at runtime after FG-37. |
 | Depth monofin blade / foot pocket | Project-authored | Procedural mesh in `src/character/monofin-mesh.js` — not part of the CC0 body. |
 
-No Adobe/Mixamo account or Sketchfab download was required; the GLB is vendored in-repo from the public CC0 GitHub mirror.
+No Adobe/Mixamo account required; the anatomical GLB is vendored in-repo from a public CC0 MakeHuman-derived package.

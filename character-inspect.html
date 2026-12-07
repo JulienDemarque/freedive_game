@@ -66,7 +66,7 @@
         id: "c-front",
         cam: (diver) => {
           const p = diver.position.clone();
-          return { pos: new THREE.Vector3(p.x, p.y + 0.2, p.z - 3.6), look: p.clone() };
+          return { pos: new THREE.Vector3(p.x, p.y + 0.35, p.z - 4.2), look: p.clone().add(new THREE.Vector3(0, 0.1, 0)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.05; },
         freezePhase: HIP_S_PHASE,
@@ -75,7 +75,7 @@
         id: "c-side",
         cam: (diver) => {
           const p = diver.position.clone();
-          return { pos: new THREE.Vector3(p.x + 3.8, p.y + 0.25, p.z + 1.1), look: p.clone().add(new THREE.Vector3(0, 0, 0.15)) };
+          return { pos: new THREE.Vector3(p.x + 4.4, p.y + 0.4, p.z + 1.4), look: p.clone().add(new THREE.Vector3(0, 0.05, 0.05)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.08; },
         freezePhase: HIP_S_PHASE,
@@ -84,7 +84,7 @@
         id: "c-rear",
         cam: (diver) => {
           const p = diver.position.clone();
-          return { pos: new THREE.Vector3(p.x, p.y + 0.35, p.z + 3.8), look: p.clone() };
+          return { pos: new THREE.Vector3(p.x, p.y + 0.45, p.z + 4.4), look: p.clone().add(new THREE.Vector3(0, 0.1, 0)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.1; },
         freezePhase: HIP_S_PHASE,
@@ -93,7 +93,7 @@
         id: "c-tq",
         cam: (diver) => {
           const p = diver.position.clone();
-          return { pos: new THREE.Vector3(p.x + 2.8, p.y + 1.0, p.z + 2.6), look: p.clone() };
+          return { pos: new THREE.Vector3(p.x + 3.2, p.y + 1.15, p.z + 3.0), look: p.clone().add(new THREE.Vector3(0, 0.1, 0)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.18; },
         freezePhase: HIP_S_PHASE,

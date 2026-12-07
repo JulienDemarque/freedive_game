@@ -393,9 +393,9 @@ function makeRubberPocketBoot(mat) {
   const geo = new THREE.LatheGeometry(profile, 28);
   const boot = new THREE.Mesh(geo, mat);
   boot.name = "MonofinFootPocket";
-  // Wide enough for both ankles on shinR mount; flat Z so side cams read gear.
-  boot.scale.set(1.85, 1.0, 0.72);
-  boot.position.set(-0.04, 0.02, 0.01);
+  // Wide enough for both adducted ankles on a single shin mount.
+  boot.scale.set(2.15, 1.05, 0.78);
+  boot.position.set(0, 0.02, 0.01);
   return boot;
 }
 
