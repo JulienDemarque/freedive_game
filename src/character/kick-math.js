@@ -75,30 +75,33 @@ export const UNDULATION = Object.freeze({
    * Chest pitch — visible open S vs hips (reject frozen torso).
    * Kept below hipsX; shoulders must still reach the fingertip lock.
    */
-  chestX: 0.22,
+  chestX: 0.32,
   /** Ribcage open/close — keep modest so torso doesn't read as a clown blob. */
-  chestOpen: 0.1,
-  /** Shoulder orbit along streamline toward hands (position delta × amp). */
-  shoulderShift: 0.08,
-  hipsX: 0.24,
-  /** Soft knee — freedive dolphin keeps legs nearly together; wave lives in hips→fin. */
-  legsX: 0.12,
+  chestOpen: 0.16,
+  /**
+   * Shoulder orbit along streamline toward hands (position delta × amp).
+   * MakeHuman uses a tiny Y-only slide on upper-arm roots (no clavicle).
+   */
+  shoulderShift: 0.06,
+  hipsX: 0.36,
+  /** Soft knee — quieter so shin→pocket stays a single line (wave lives in hips→fin). */
+  legsX: 0.1,
   /** Pocket locked to shin/legs — do not break tibia→proximal colinearity. */
   monofinX: 0,
   /** Rest foil pre-curve so the blade never reads as a flat plate mid-phase. */
-  tipBase: 0.05,
-  /** Mid-blade lag (on top of static pre-curve) — feeds the distal whip. */
-  midOsc: 0.34,
+  tipBase: 0.18,
+  /** Mid-blade lag — hermite mid-bump so curve isn't tip-only. */
+  midOsc: 0.62,
   /**
-   * Distal stack whip — tip curves after the locked proximal rubber.
-   * Cap below prior 0.65 so crest close-ups don't V-hinge ankle vs tibia.
+   * Distal tip whip — hermite path keeps tibia colinear; this only scales tip Z.
+   * High enough that side/fin cams read a flexible foil, not a stiff plate.
    */
-  tipOsc: 0.58,
+  tipOsc: 0.95,
   /** Procedural fallback: armX ≈ −chestX·armCounter + shoulderShift·armFromShoulder */
-  armCounter: 1.0,
-  armFromShoulder: 1.15,
-  armZBase: 0.004,
-  armZOsc: 0.004,
+  armCounter: 1.05,
+  armFromShoulder: 1.2,
+  armZBase: 0.003,
+  armZOsc: 0.003,
 });
 
 export function lerp(a, b, t) {

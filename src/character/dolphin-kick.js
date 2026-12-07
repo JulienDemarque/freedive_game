@@ -72,11 +72,12 @@ export function applyShoulderShift(joints, shift) {
     return;
   }
 
-  // Procedural diver: arm groups parented under chest
+  // Procedural Groups OR MakeHuman upper-arm roots with zeroed bases:
+  // Y-only orbit changes arm↔body angle; fingertip IK re-locks the hands.
+  // Keep amplitude small on skinned meshes (shoulderShift × amp ≲ 3 cm).
   if (joints.leftArm && joints.rightArm && joints.shoulderBaseL && joints.shoulderBaseR) {
     const bl = joints.shoulderBaseL;
     const br = joints.shoulderBaseR;
-    // Only when bases look like absolute rest positions (procedural Groups)
     if (!joints.shoulderL && joints.leftArm.position?.set) {
       joints.leftArm.position.set(bl.x, bl.y + shift, bl.z);
       joints.rightArm.position.set(br.x, br.y + shift, br.z);
@@ -84,8 +85,6 @@ export function applyShoulderShift(joints, shift) {
     }
   }
 
-  // offsetJoint position deltas only when bases were captured (avoid sliding
-  // MakeHuman upper-arm origins — that tears shoulder skin).
   if (
     joints.shoulderBaseL &&
     joints.shoulderBaseR &&
