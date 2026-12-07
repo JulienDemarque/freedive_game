@@ -8,6 +8,7 @@
     "serve": "python3 -m http.server 8765 --bind 127.0.0.1"
   },
   "devDependencies": {
+    "playwright-core": "^1.65.2",
     "vitest": "^3.0.5"
   }
 }

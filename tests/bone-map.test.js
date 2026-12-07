@@ -11,48 +11,47 @@ import {
 import { offsetJoint, syncedJoint } from "../src/character/joint-proxy.js";
 
 describe("HUMAN_ASSET license", () => {
-  it("documents CC0 male base with source URLs", () => {
+  it("documents CC0 MakeHuman anatomical body with source URLs", () => {
     expect(HUMAN_ASSET.license).toMatch(/CC0/i);
-    expect(HUMAN_ASSET.file).toBe("assets/character/male-base.glb");
-    expect(HUMAN_ASSET.triangles).toBeLessThanOrEqual(15000);
-    expect(HUMAN_GLB_URL).toContain("male-base.glb");
-    expect(HUMAN_ASSET.sourceUrl).toContain("itch.io");
-    expect(HUMAN_ASSET.mirrorUrl).toContain("github.com");
+    expect(HUMAN_ASSET.file).toBe("assets/character/anatomical-human.glb");
+    expect(HUMAN_ASSET.triangles).toBeLessThanOrEqual(25000);
+    expect(HUMAN_ASSET.triangles).toBeGreaterThan(5000);
+    expect(HUMAN_GLB_URL).toContain("anatomical-human.glb");
+    expect(HUMAN_ASSET.sourceUrl).toMatch(/makehuman/i);
+    expect(HUMAN_ASSET.mirrorUrl).toMatch(/anatomical\.glb/);
   });
 });
 
 describe("facing yaw fix", () => {
-  it("applies +90° Y so metarig face lands on anatomical −Z before swimPose", () => {
-    expect(FACING_YAW_FIX).toBeCloseTo(Math.PI / 2, 10);
+  it("applies 180° Y so bind +Z face lands on anatomical −Z before swimPose", () => {
+    expect(FACING_YAW_FIX).toBeCloseTo(Math.PI, 10);
   });
 });
 
 describe("BONE_MAP / kickBoneNames", () => {
-  it("maps kick joints onto GLTFLoader-sanitized Rigify names", () => {
+  it("maps kick joints onto MakeHuman anatomical bone names", () => {
     const names = kickBoneNames();
-    expect(names.chest).toBe("spine002");
-    expect(names.hips).toBe("spine");
-    expect(names.leftThigh).toBe("thighL");
-    expect(names.rightThigh).toBe("thighR");
-    expect(names.leftArm).toBe("upper_armL");
-    expect(names.rightArm).toBe("upper_armR");
-    expect(names.leftFoot).toBe("footL");
-    expect(names.rightFoot).toBe("footR");
-    expect(BONE_MAP.leftToe).toBe("toeL");
-    expect(BONE_MAP.rightToe).toBe("toeR");
-    expect(BONE_MAP.leftShin).toBe("shinL");
+    expect(names.chest).toBe("Skeleton_torso_joint_2");
+    expect(names.hips).toBe("Skeleton_torso_joint_1");
+    expect(names.leftThigh).toBe("leg_joint_L_1");
+    expect(names.rightThigh).toBe("leg_joint_R_1");
+    expect(names.leftArm).toBe("Skeleton_arm_joint_L__4_");
+    expect(names.rightArm).toBe("Skeleton_arm_joint_R");
+    expect(names.leftFoot).toBe("leg_joint_L_3");
+    expect(names.rightFoot).toBe("leg_joint_R_3");
+    expect(BONE_MAP.leftToe).toBe("leg_joint_L_5");
+    expect(BONE_MAP.rightToe).toBe("leg_joint_R_5");
+    expect(BONE_MAP.leftShin).toBe("leg_joint_L_2");
+    expect(BONE_MAP.head).toBe("Skeleton_neck_joint_2");
     expect(sanitizeBoneName("spine.002")).toBe("spine002");
     expect(sanitizeBoneName("thigh.L")).toBe("thighL");
-    expect(sanitizeBoneName("toe.L")).toBe("toeL");
   });
 
   it("resolveBone reads Map or plain object and sanitizes", () => {
-    const map = new Map([["spine002", { id: 1 }]]);
-    expect(resolveBone(map, "spine002").id).toBe(1);
-    expect(resolveBone(map, "spine.002").id).toBe(1);
+    const map = new Map([["Skeleton_torso_joint_2", { id: 1 }]]);
+    expect(resolveBone(map, "Skeleton_torso_joint_2").id).toBe(1);
     expect(resolveBone({ thighL: { id: 2 } }, "thigh.L").id).toBe(2);
     expect(resolveBone(map, "missing")).toBeNull();
-    expect(BONE_MAP.head).toBe("spine005");
   });
 });
 

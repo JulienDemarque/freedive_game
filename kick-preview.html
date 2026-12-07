@@ -76,7 +76,7 @@
         cam: (diver) => {
           const p = diver.position.clone();
           // Side with enough +Z that the monofin planform reads (not a paper edge).
-          return { pos: new THREE.Vector3(p.x + 3.9, p.y + 0.35, p.z + 1.9), look: p.clone().add(new THREE.Vector3(0, 0, 0.25)) };
+          return { pos: new THREE.Vector3(p.x + 4.4, p.y + 0.45, p.z + 1.6), look: p.clone().add(new THREE.Vector3(0, 0.05, 0.05)) };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.08; },
         freezePhase: HIP_S_PHASE,
@@ -87,8 +87,8 @@
           const p = diver.position.clone();
           // Pull back and frame the whole diver — fin-zoomed OTS read as a blob.
           return {
-            pos: new THREE.Vector3(p.x + 1.6, p.y + 1.35, p.z + 3.4),
-            look: p.clone().add(new THREE.Vector3(0, 0.05, 0.15)),
+            pos: new THREE.Vector3(p.x + 1.9, p.y + 1.45, p.z + 3.9),
+            look: p.clone().add(new THREE.Vector3(0, 0.1, 0.05)),
           };
         },
         setup(state) { state.yaw = 0; state.pitch = 0.12; },

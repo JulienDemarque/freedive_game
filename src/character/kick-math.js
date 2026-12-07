@@ -88,12 +88,12 @@ export const UNDULATION = Object.freeze({
   /** Rest foil pre-curve so the blade never reads as a flat plate mid-phase. */
   tipBase: 0.05,
   /** Mid-blade lag (on top of static pre-curve) — feeds the distal whip. */
-  midOsc: 0.36,
+  midOsc: 0.34,
   /**
    * Distal stack whip — tip curves after the locked proximal rubber.
-   * Keep below ~0.75 so side cams don't read pocket→tip as a 90° hinge.
+   * Cap below prior 0.65 so crest close-ups don't V-hinge ankle vs tibia.
    */
-  tipOsc: 0.65,
+  tipOsc: 0.58,
   /** Procedural fallback: armX ≈ −chestX·armCounter + shoulderShift·armFromShoulder */
   armCounter: 1.0,
   armFromShoulder: 1.15,

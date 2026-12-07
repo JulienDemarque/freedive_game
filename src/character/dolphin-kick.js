@@ -84,8 +84,14 @@ export function applyShoulderShift(joints, shift) {
     }
   }
 
-  // offsetJoint position deltas on upper arms
-  if (joints.leftArm?.position && joints.rightArm?.position) {
+  // offsetJoint position deltas only when bases were captured (avoid sliding
+  // MakeHuman upper-arm origins — that tears shoulder skin).
+  if (
+    joints.shoulderBaseL &&
+    joints.shoulderBaseR &&
+    joints.leftArm?.position &&
+    joints.rightArm?.position
+  ) {
     joints.leftArm.position.y = shift;
     joints.rightArm.position.y = shift;
   }
