@@ -100,11 +100,11 @@ const SHOTS = [
           window.__depth2d.freeze({ seed, time });
           window.__depth2d.setPose({
             depth: 1.2,
-            pitch: 0.15,
+            pitch: 0.25,
             phase: 0.9,
             thrust: 0.2,
-            amp: 0.1,
-            zoom: 1.05,
+            amp: 0.12,
+            zoom: 1.28,
           });
         },
         { seed: SEED, time: TIME }
@@ -123,6 +123,7 @@ const SHOTS = [
             phase: 1.2,
             thrust: 1,
             amp: 0.35,
+            zoom: 1.22,
           });
         },
         { seed: SEED, time: TIME }
@@ -141,6 +142,7 @@ const SHOTS = [
             phase: 2.4,
             thrust: 0.7,
             amp: 0.28,
+            zoom: 1.1,
           });
         },
         { seed: SEED, time: TIME }
@@ -155,10 +157,11 @@ const SHOTS = [
           window.__depth2d.freeze({ seed, time });
           window.__depth2d.setPose({
             depth: 55,
-            pitch: 0.35,
+            pitch: 0.45,
             phase: 3.1,
             thrust: 0.3,
-            amp: 0.12,
+            amp: 0.14,
+            zoom: 1.2,
           });
         },
         { seed: SEED, time: TIME }
@@ -177,7 +180,7 @@ const SHOTS = [
             phase: 0.8,
             thrust: 0.45,
             amp: 0.2,
-            zoom: 1.0,
+            zoom: 1.18,
           });
         },
         { seed: SEED, time: TIME }
@@ -195,8 +198,8 @@ const SHOTS = [
             pitch: 0.4,
             phase: Math.PI * 0.5 + tipLag,
             thrust: 1,
-            amp: 0.42,
-            zoom: 1.35,
+            amp: 0.45,
+            zoom: 1.45,
           });
         },
         { seed: SEED, time: TIME, tipLag: TIP_LAG }
@@ -214,8 +217,8 @@ const SHOTS = [
             pitch: 0.4,
             phase: Math.PI * 1.5 + tipLag,
             thrust: 1,
-            amp: 0.42,
-            zoom: 1.35,
+            amp: 0.45,
+            zoom: 1.45,
           });
         },
         { seed: SEED, time: TIME, tipLag: TIP_LAG }

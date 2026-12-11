@@ -110,12 +110,12 @@ export function drawDiver(ctx, diver) {
   ctx.translate(x, y);
   ctx.rotate(-pitch);
 
-  // Soft wake shadow
+  // Soft wake shadow — keep low so it doesn't read as a floating oval
   ctx.save();
-  ctx.globalAlpha = 0.2;
+  ctx.globalAlpha = 0.12;
   ctx.fillStyle = "#021018";
   ctx.beginPath();
-  ctx.ellipse(bodyLen * 0.48, 0.1, bodyLen * 0.4, 0.14, 0, 0, Math.PI * 2);
+  ctx.ellipse(bodyLen * 0.5, 0.08, bodyLen * 0.32, 0.09, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 

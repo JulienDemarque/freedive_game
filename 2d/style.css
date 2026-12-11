@@ -1,4 +1,13 @@
-/* 2D prototype overlays — keeps shared HUD from ../style.css */
+/* 2D prototype overlays — full-bleed scene, controls float over the water */
+
+body.mode-2d {
+  /* Match shallow water so any subpixel gap never flashes body cream/white */
+  background: #0c3842;
+}
+
+body.mode-2d.e2e #atmosphere-veil {
+  display: none;
+}
 
 .mode-switch {
   margin: 14px 0 0;
@@ -17,31 +26,39 @@
   color: var(--brand);
 }
 
+body.mode-2d #app,
+body.mode-2d #c {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+}
+
 body.mode-2d #atmosphere-veil {
-  /* Canvas draws its own veil; keep CSS veil soft */
-  opacity: 0.25;
+  /* Canvas owns the water; CSS veil stays whisper-soft */
+  opacity: 0.12;
   mix-blend-mode: soft-light;
+  background:
+    radial-gradient(90% 50% at 50% -8%, rgba(150, 225, 215, 0.08), transparent 55%),
+    linear-gradient(180deg, transparent 72%, rgba(2, 10, 16, 0.14) 100%);
 }
 
 body.mode-2d.playing #atmosphere-veil {
-  opacity: 0.12;
+  opacity: 0.08;
+  mix-blend-mode: multiply;
+  background: linear-gradient(180deg, transparent 72%, rgba(2, 10, 16, 0.16) 100%);
 }
 
-#mode-badge {
-  pointer-events: auto;
-  position: absolute;
-  left: calc(12px + var(--safe-left));
-  bottom: calc(12px + var(--safe-bottom));
+/* Controls overlay the full-bleed canvas — no opaque crop panel */
+body.mode-2d #controls {
+  background: transparent;
   z-index: 4;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--mist);
-  opacity: 0.55;
 }
 
-#mode-badge a {
-  color: inherit;
-  text-decoration: none;
+body.mode-2d #touch-hint {
+  background: transparent;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.65);
+}
+
+body.mode-2d #coach {
+  background: rgba(4, 20, 28, 0.28);
 }

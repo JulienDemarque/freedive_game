@@ -20,8 +20,10 @@ export {
 export {
   createWorld2d,
   updateWorld2d,
+  focusWorld2d,
   drawWorld2d,
   drawScreenVeil,
+  fillScreenFog,
   drawNearForeground,
   PARALLAX,
   parallaxShift,

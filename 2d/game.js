@@ -9,6 +9,8 @@ import {
   updateWorld2d,
   drawWorld2d,
   drawScreenVeil,
+  fillScreenFog,
+  focusWorld2d,
   drawNearForeground,
   createCamera2d,
   updateCamera2d,
@@ -97,6 +99,7 @@ function replaceWorld(seed) {
   world.snow = next.snow;
   world.kelp = next.kelp;
   world.rocks = next.rocks;
+  world.pillars = next.pillars;
   world.shafts = next.shafts;
   world.time = next.time;
   world.rng = next.rng;
@@ -114,6 +117,10 @@ function resize() {
 }
 window.addEventListener("resize", resize);
 resize();
+
+if (new URLSearchParams(location.search).has("e2e")) {
+  document.body.classList.add("e2e");
+}
 
 // ========== INPUT (same phone split as 3D) ==========
 function pointerInRect(clientX, clientY, el) {
@@ -344,12 +351,12 @@ function updatePhysics(dt) {
 }
 
 function render() {
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#030b14";
-  ctx.fillRect(0, 0, cssW, cssH);
+  // Identity + device pixels — never leave a 1px gap on rounded CSS×DPR sizes
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  fillScreenFog(ctx, canvas.width, canvas.height, state.depth);
 
   const view = viewBounds(cam, cssW, cssH);
-  applyCameraTransform(ctx, cam, cssW, cssH);
+  applyCameraTransform(ctx, cam, cssW, cssH, dpr);
 
   drawWorld2d(ctx, world, {
     depth: state.depth,
@@ -379,9 +386,15 @@ function render() {
     time: state.time,
   });
 
-  // Reset to screen pixels for veil
+  // Screen-space veil in CSS pixel units (scaled by dpr)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawScreenVeil(ctx, cssW, cssH, state.depth);
+
+  // Soft-darken outermost device pixel (never fog-tint — shallow fog chalks a strip)
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "rgba(2, 14, 22, 0.12)";
+  ctx.fillRect(canvas.width - 1, 0, 1, canvas.height);
+  ctx.fillRect(0, 0, 1, canvas.height);
 }
 
 let last = performance.now();
@@ -409,20 +422,20 @@ function frame(now) {
   if (!frozen) {
     updateWorld2d(world, dt, state.x);
     updateJuice2d(juice, dt);
+    updateCamera2d(
+      cam,
+      {
+        x: state.x,
+        y: state.y,
+        pitch: state.pitch,
+        depth: state.depth,
+        vx: state.vx,
+        vy: state.vy,
+      },
+      dt,
+      shakeOffset(juice, state.time)
+    );
   }
-  updateCamera2d(
-    cam,
-    {
-      x: state.x,
-      y: state.y,
-      pitch: state.pitch,
-      depth: state.depth,
-      vx: state.vx,
-      vy: state.vy,
-    },
-    frozen ? 1 : dt,
-    frozen ? { ox: 0, oy: 0 } : shakeOffset(juice, state.time)
-  );
 
   render();
   syncHud();
@@ -472,6 +485,14 @@ window.__depth2d = {
   },
   setPose({ depth, pitch, phase, thrust, amp, x, zoom, playing } = {}) {
     if (playing !== false && !state.playing) resetDive();
+    if (frozen) {
+      // resetDive re-shows coach/hint — keep e2e frames clean
+      if (hud.coach) {
+        hud.coach.classList.add("hidden");
+        hud.coach.textContent = "";
+      }
+      touchHint.classList.add("hidden");
+    }
     if (depth != null) {
       state.depth = depth;
       state.y = -depth;
@@ -487,14 +508,14 @@ window.__depth2d = {
     }
     state.vx = Math.cos(state.pitch) * 1.1;
     state.vy = -Math.sin(state.pitch) * 1.1;
-    cam.x = state.x;
-    cam.y = state.y + 0.15;
     cam.shakeOx = 0;
     cam.shakeOy = 0;
     if (zoom != null) cam.zoom = zoom;
-    // Snap follow immediately for captures
-    cam.x = state.x + Math.cos(state.pitch) * 0.45;
-    cam.y = state.y + 0.1 - Math.sin(state.pitch) * 0.15;
+    // Frame mid-body so the monofin stays on-screen when zoomed in
+    const mid = 0.9;
+    cam.x = state.x + Math.cos(state.pitch) * mid;
+    cam.y = state.y - Math.sin(state.pitch) * mid;
+    focusWorld2d(world, state.x, state.y);
   },
   /** Title-screen pose without starting a dive. */
   setTitlePose({ time = 2.5, seed = 7 } = {}) {
