@@ -78,13 +78,23 @@ const _axis = new THREE.Vector3();
 
 /**
  * Two-bone IK: place the wrist/hand origin on `worldTarget` using rest axes.
+ * Prefers a near-straight streamline — soft-caps elbow bend so hands stay past
+ * the crown instead of folding beside the head.
  * @param {THREE.Object3D} upper
  * @param {THREE.Object3D | null} forearm
  * @param {THREE.Object3D | null} hand
  * @param {THREE.Vector3} worldTarget
  * @param {THREE.Vector3 | null} [poleWorld]
+ * @param {{ maxBend?: number }} [opts]
  */
-export function reachFingertip(upper, forearm, hand, worldTarget, poleWorld = null) {
+export function reachFingertip(
+  upper,
+  forearm,
+  hand,
+  worldTarget,
+  poleWorld = null,
+  opts = {}
+) {
   if (!upper) return;
   if (!forearm) {
     aimBoneAlongRest(upper, worldTarget);
@@ -115,18 +125,31 @@ export function reachFingertip(upper, forearm, hand, worldTarget, poleWorld = nu
   const maxReach = upperLen + lowerLen - 1e-4;
   const minReach = Math.abs(upperLen - lowerLen) + 1e-4;
   if (dist < 1e-8) return;
-  dist = Math.min(maxReach, Math.max(minReach, dist));
-  _dir.multiplyScalar(1 / _dir.length());
+  // Freedive streamline: prefer nearly full extension. When already near max
+  // reach, skip two-bone bend entirely (straight aim) so elbows don't diamond.
+  const maxReachSoft = upperLen + lowerLen;
+  _dir.multiplyScalar(1 / Math.max(dist, 1e-8));
+  const maxBend = opts.maxBend ?? 0.12;
+  if (dist >= maxReachSoft * 0.96 || maxBend < 0.05) {
+    aimBoneAlongRest(upper, worldTarget);
+    upper.updateWorldMatrix(true, true);
+    aimBoneAlongRest(forearm, worldTarget);
+    forearm.updateWorldMatrix(true, true);
+    if (hand) aimBoneAlongRest(hand, worldTarget);
+    return;
+  }
+  dist = Math.min(maxReach, Math.max(minReach, Math.max(dist, maxReach * 0.97)));
 
   const cosAtShoulder =
     (upperLen * upperLen + dist * dist - lowerLen * lowerLen) / (2 * upperLen * dist);
-  const bend = Math.acos(Math.min(1, Math.max(-1, cosAtShoulder)));
+  let bend = Math.acos(Math.min(1, Math.max(-1, cosAtShoulder)));
+  if (bend > maxBend) bend = maxBend;
 
   if (poleWorld) _pole.copy(poleWorld).sub(_shoulder);
-  else _pole.set(0, -1, 0);
+  else _pole.set(0, 0, 1); // dorsal / back side by default (not toward hips)
   _axis.crossVectors(_dir, _pole);
   if (_axis.lengthSq() < 1e-10) {
-    _pole.set(0, 0, 1);
+    _pole.set(0, 1, 0);
     _axis.crossVectors(_dir, _pole);
   }
   _axis.normalize();
@@ -221,7 +244,8 @@ function styleAsFreediver(body, headBone) {
 }
 
 /**
- * Freedive streamline: arms along torso long axis, hands past the crown.
+ * Freedive streamline: arms along torso long axis, hands clearly past the crown.
+ * Uses near-straight two-bone reach (not a single aim that leaves elbows soft).
  */
 function poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR, handL, handR) {
   hipsBone.updateWorldMatrix(true, false);
@@ -233,25 +257,37 @@ function poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR, 
   if (along.lengthSq() < 1e-8) along.set(0, 1, 0);
   else along.normalize();
 
-  const target = headPos.clone().addScaledVector(along, 1.05);
-  aimBoneAlongRest(armL, target);
-  aimBoneAlongRest(armR, target);
-  if (forearmL) aimBoneAlongRest(forearmL, target);
-  if (forearmR) aimBoneAlongRest(forearmR, target);
-  if (handL) aimBoneAlongRest(handL, target);
-  if (handR) aimBoneAlongRest(handR, target);
+  // Well past crown so fingertips lead the silhouette (not tucked at the ear).
+  const targetL = headPos.clone().addScaledVector(along, 1.55);
+  const targetR = targetL.clone();
+  // Tight lateral separation — stacked hands for a single streamline spike.
+  const lateral = new THREE.Vector3().crossVectors(along, new THREE.Vector3(0, 0, 1));
+  if (lateral.lengthSq() < 1e-8) lateral.set(1, 0, 0);
+  else lateral.normalize();
+  targetL.addScaledVector(lateral, -0.012);
+  targetR.addScaledVector(lateral, 0.012);
+
+  // Pole behind the back (dorsal +Z after facingFix) — elbows hug the head line.
+  const pole = hipsBone.getWorldPosition(new THREE.Vector3()).addScaledVector(
+    new THREE.Vector3(0, 0, 1).applyQuaternion(hipsBone.getWorldQuaternion(new THREE.Quaternion())),
+    0.5
+  );
+  // maxBend≈0 → straight rest-axis aim (no elbow diamond).
+  reachFingertip(armL, forearmL, handL, targetL, pole, { maxBend: 0 });
+  reachFingertip(armR, forearmR, handR, targetR, pole, { maxBend: 0 });
 }
 
 /**
- * Point feet into the monofin with a fixed plantarflex Euler.
- * MakeHuman feet rest ~90° (toes +Z); Rx(+π/2) continues the shin −Y axis.
+ * Point feet into the monofin with a mild plantarflex Euler.
+ * MakeHuman feet rest ~90° (toes +Z). Full Rx(+π/2) pointed the toes but
+ * skinned ankle weights into a heel V against the tibia-colinear fin — keep a
+ * softer pitch and rely on near-zero foot scale + rubber pocket for silhouette.
  */
 export function posePointedFeet(shinL, shinR, footL, footR, toeL = null, toeR = null) {
-  if (footL) footL.rotation.set(Math.PI / 2, 0, 0);
-  if (footR) footR.rotation.set(Math.PI / 2, 0, 0);
-  // Mild toe tuck along the pointed line — no rest-axis re-aim (that melted ankles).
-  if (toeL) toeL.rotation.set(0.15, 0, 0);
-  if (toeR) toeR.rotation.set(0.15, 0, 0);
+  if (footL) footL.rotation.set(0.55, 0, 0);
+  if (footR) footR.rotation.set(0.55, 0, 0);
+  if (toeL) toeL.rotation.set(0.1, 0, 0);
+  if (toeR) toeR.rotation.set(0.1, 0, 0);
 }
 
 /**
@@ -405,18 +441,25 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   const shinMount = shinR ?? shinL ?? thighR ?? thighL;
   shinMount.updateWorldMatrix(true, false);
 
-  // Midline ankle station in shin-local — covers both adducted feet.
-  const ankleL = footL.getWorldPosition(new THREE.Vector3());
-  const ankleR = footR.getWorldPosition(new THREE.Vector3());
-  const ankleMid = ankleL.clone().add(ankleR).multiplyScalar(0.5);
-  shinMount.worldToLocal(ankleMid);
-  finMount.position.set(ankleMid.x, ankleMid.y - 0.02, ankleMid.z * 0.2);
+  // Seat on the mount-shin centerline (x=0,z=0). Mid-feet lateral offsets made
+  // the fairing look hinged vs the near calf under +X cameras (ankle V).
+  const ankleMount = (shinMount === shinR ? footR : footL).getWorldPosition(
+    new THREE.Vector3()
+  );
+  shinMount.worldToLocal(ankleMount);
+  finMount.position.set(0, ankleMount.y - 0.01, 0);
   // MakeHuman shin rest axis already points −Y (toward feet). Monofin tip is
   // local −Y, so identity keeps tibia→pocket→blade colinear. (Rigify used
   // shin +Y and needed Rx(π); that flip put this fin on the back.)
   finMount.rotation.set(0, 0, 0);
   shinMount.add(finMount);
   finMount.add(monofin);
+
+  // Near-zero feet/toes — any residual foot volume reads as an ankle V against
+  // the tibia-colinear pocket/blade (skinner mesh still weighs the boot).
+  for (const b of [footL, footR, toeL, toeR]) {
+    if (b) b.scale.set(0.04, 0.03, 0.04);
+  }
 
   // Capture post-streamline / plantarflex Euler as kick bases.
   const hips = offsetJoint(hipsBone, {
@@ -444,11 +487,11 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     z: armR.rotation.z,
   });
 
-  // No separate clavicle — orbiting the upper-arm origin melted the shoulder
-  // skin. Shoulder shift is approximated by arm counter angles in kick-math
-  // when shoulder bones are omitted; fingertip IK still locks the hands.
-  const shoulderBaseL = null;
-  const shoulderBaseR = null;
+  // No clavicle — tiny Y-only orbit on upper-arm roots (via offsetJoint.position)
+  // so arm↔body angle changes without lateral skin tears. Bases are zero deltas
+  // from the post-streamline bind captured inside offsetJoint.
+  const shoulderBaseL = { x: 0, y: 0, z: 0 };
+  const shoulderBaseR = { x: 0, y: 0, z: 0 };
 
   root.position.set(0, -0.85, 0);
 
@@ -462,18 +505,27 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
       (handR ?? forearmR).getWorldPosition(new THREE.Vector3())
     ) * 0.98;
 
-  function clampArmRootReach(armBone, tipWorld, maxReach) {
+  /**
+   * Keep shoulder→tip near full arm length so elbows stay streamline-straight.
+   * Pull roots toward tips when overstretched; push away when folded too close.
+   */
+  function keepArmStreamline(armBone, tipWorld, maxReach) {
     if (!armBone?.parent) return;
     armBone.updateWorldMatrix(true, false);
     const origin = armBone.getWorldPosition(new THREE.Vector3());
     const toTip = tipWorld.clone().sub(origin);
     const dist = toTip.length();
-    if (dist <= maxReach || dist < 1e-8) return;
-    const overshoot = dist - maxReach;
+    if (dist < 1e-8) return;
+  const ideal = maxReach * 0.97;
+  const lo = maxReach * 0.92;
+    let fix = 0;
+    if (dist > maxReach) fix = dist - maxReach;
+    else if (dist < lo) fix = dist - ideal; // negative → push origin away from tip
+    else return;
     toTip.multiplyScalar(1 / dist);
-    const desired = origin.addScaledVector(toTip, overshoot);
+    const desired = origin.addScaledVector(toTip, fix);
     armBone.parent.worldToLocal(desired);
-    // Only nudge along Y (streamline) — avoid lateral skin tears.
+    // Only nudge along parent Y (streamline) — avoid lateral skin tears.
     armBone.position.y = desired.y;
   }
 
@@ -483,14 +535,24 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     const targetR = fingertipAnchorR.clone();
     swimPose.localToWorld(targetL);
     swimPose.localToWorld(targetR);
-    clampArmRootReach(armL, targetL, bindReachL);
-    clampArmRootReach(armR, targetR, bindReachR);
+    keepArmStreamline(armL, targetL, bindReachL);
+    keepArmStreamline(armR, targetR, bindReachR);
     swimPose.updateMatrixWorld(true);
+    // Dorsal pole (behind the back) — elbows hug the head line, not fold to hips.
+    hipsBone.updateWorldMatrix(true, false);
     const pole = hipsBone.getWorldPosition(new THREE.Vector3());
-    reachFingertip(armL, forearmL, handL, targetL, pole);
-    reachFingertip(armR, forearmR, handR, targetR, pole);
-    // Re-assert plantarflex (kick must not leave standing ankles).
+    const dorsal = new THREE.Vector3(0, 0, 1).applyQuaternion(
+      hipsBone.getWorldQuaternion(new THREE.Quaternion())
+    );
+    pole.addScaledVector(dorsal, 0.55);
+    // Straight-arm streamline (maxBend 0) — fingertip lock without elbow diamond.
+    reachFingertip(armL, forearmL, handL, targetL, pole, { maxBend: 0 });
+    reachFingertip(armR, forearmR, handR, targetR, pole, { maxBend: 0 });
+    // Re-assert mild plantarflex + near-zero foot scale.
     posePointedFeet(shinL, shinR, footL, footR, toeL, toeR);
+    for (const b of [footL, footR, toeL, toeR]) {
+      if (b) b.scale.set(0.04, 0.03, 0.04);
+    }
   }
 
   return {
@@ -508,6 +570,7 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
       leftArm,
       rightArm,
       chestScale,
+      // No real clavicle — applyShoulderShift uses leftArm/rightArm + bases.
       shoulderL: null,
       shoulderR: null,
       shoulderBaseL,

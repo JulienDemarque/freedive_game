@@ -9,9 +9,9 @@ import * as THREE from "three";
  */
 
 const LEN = 0.6;
-// Short calf fairing — long sleeves tube the legs into a blobby path-morph.
-// Readable human silhouette + discrete Lathe pocket carry the ankle cover.
-const CALF = 0.16;
+// Calf fairing covers ankle→shin so the locked path-morph (not the Lathe boot)
+// owns the continuous tibia silhouette into the blade.
+const CALF = 0.22;
 const SEG_U = 36;
 const SEG_V = 18;
 const SHIN_HALF = 0.06; // thin under-boot fairing (Lathe is the rubber volume)
@@ -54,19 +54,28 @@ function smooth01(edge0, edge1, x) {
 }
 
 function centerlineAt(t, midX, tipX) {
-  // Smooth traveling bend: proximal locked, amplitude grows toward tip.
-  // Displacement is primarily in +Z (blade "up" relative to pocket) so side
-  // cameras on +X see the sagittal whip clearly after finMount Rx(π).
-  // Proximal ~55% stays tibia-colinear (reject ankle V-hinge); whip is distal.
-  // Keep tipward length on −Y; bend only in Z so the pocket doesn't foreshorten.
-  // Morph also hard-locks t<0.3 to rest (see morphMonofinBlade).
-  const midW = smooth01(0.55, 0.88, t);
-  const tipW = smooth01(0.74, 1.0, t);
-  const angle = midX * midW + tipX * tipW;
+  // Hermite foil path: proximal locked to tibia (z=0, z'=0), amplitude grows
+  // toward the tip. Avoids the old sin(angle)*arc wedge that V-hinged at the
+  // pocket. Side cams on +X read the sagittal whip as a continuous arc.
+  // Longer proximal lock → longer readable tibia line before the foil arcs.
+  const lockEnd = 0.4;
   const arc = t * LEN;
-  const z = Math.sin(angle) * arc;
-  const yy = -arc;
-  return { x: 0, y: yy, z, angle };
+  if (t <= lockEnd) {
+    return { x: 0, y: -arc, z: 0, angle: 0 };
+  }
+  const span = 1 - lockEnd;
+  const u = (t - lockEnd) / span; // 0..1 along distal blade
+  // Hermite: z(0)=0, z'(0)=0; tip end + gentle mid bulge (SHIP'd as polish-06).
+  const tipDisp = Math.sin(tipX) * LEN * 1.15;
+  const midDisp = Math.sin(midX) * LEN * 0.7;
+  const tipEase = u * u * (3 - 2 * u); // 0→1, zero derivative at 0
+  const midBump = u * u * (1 - u) * 4; // peaks mid-distal
+  const z = tipDisp * tipEase + midDisp * midBump;
+  const dzdu =
+    tipDisp * (6 * u - 6 * u * u) + midDisp * (8 * u - 12 * u * u);
+  const angle = Math.atan2(dzdu / span, -LEN);
+  // Keep tipward length on −Y (no foreshortening that reads as ankle kink).
+  return { x: 0, y: -arc, z, angle };
 }
 
 /**
@@ -195,9 +204,9 @@ export function morphMonofinBlade(geometry, midX, tipX) {
       pos.setXYZ(i, m.xRest, m.yRest, m.zRest);
       continue;
     }
-    // Rubber pocket hard-lock, then ease into distal morph — never foreshorten
-    // the boot into an ankle V-hinge when the tip whips.
-    const lock = 1 - smooth01(0.28, 0.5, m.t);
+    // Proximal hard-lock through ~40% blade — hermite path owns the distal arc.
+    // Never foreshorten the boot into an ankle V-hinge when the tip whips.
+    const lock = 1 - smooth01(0.34, 0.48, m.t);
     if (lock > 0.995) {
       pos.setXYZ(i, m.xRest, m.yRest, m.zRest);
       continue;
@@ -379,23 +388,25 @@ export function applyFinCurve(joints, midX, tipX) {
  * Non-morphing so tip whip never foreshortens the boot into an ankle V.
  */
 function makeRubberPocketBoot(mat) {
-  // Gear-shaped pocket: slim calf entry → modest mid → long taper into blade.
+  // Compact rubber volume around the ankles only. A long rigid Lathe past the
+  // pocket exit read as an ankle V against the morphing blade — keep the
+  // continuous tibia→blade silhouette on the path-morph (proximal hard-lock).
   const profile = [
-    new THREE.Vector2(0.035, 0.28),
-    new THREE.Vector2(0.055, 0.18),
-    new THREE.Vector2(0.07, 0.08),
-    new THREE.Vector2(0.075, 0.0),
-    new THREE.Vector2(0.062, -0.07),
-    new THREE.Vector2(0.04, -0.13),
-    new THREE.Vector2(0.018, -0.17),
-    new THREE.Vector2(0.0, -0.18),
+    new THREE.Vector2(0.03, 0.2),
+    new THREE.Vector2(0.055, 0.12),
+    new THREE.Vector2(0.078, 0.04),
+    new THREE.Vector2(0.085, 0.0),
+    new THREE.Vector2(0.07, -0.05),
+    new THREE.Vector2(0.04, -0.09),
+    new THREE.Vector2(0.015, -0.11),
+    new THREE.Vector2(0.0, -0.12),
   ];
   const geo = new THREE.LatheGeometry(profile, 28);
   const boot = new THREE.Mesh(geo, mat);
   boot.name = "MonofinFootPocket";
-  // Wide enough for both adducted ankles on a single shin mount.
-  boot.scale.set(2.15, 1.05, 0.78);
-  boot.position.set(0, 0.02, 0.01);
+  // Wide enough for both adducted ankles on a single shin-centerline mount.
+  boot.scale.set(2.2, 0.95, 0.85);
+  boot.position.set(0, 0.06, 0.0);
   return boot;
 }
 
@@ -459,8 +470,8 @@ export function createMonofinAssembly() {
   tipEdge.name = "MonofinTipEdge";
   tip.add(tipEdge);
 
-  // Rest pose slight foil.
-  morphMonofinBlade(geometry, 0.05, 0.09);
+  // Rest pose foil — readable curve even at low kick amp (never a flat plate).
+  morphMonofinBlade(geometry, 0.16, 0.28);
 
   return {
     monofin,
