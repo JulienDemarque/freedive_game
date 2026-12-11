@@ -24,6 +24,8 @@ import {
   idleAmp,
   STATIONS,
   BODY_LEN_M,
+  loadDiverSprites,
+  spritesReady,
   createJuice2d,
   addCrestJuice,
   updateJuice2d,
@@ -449,19 +451,26 @@ function frame(now) {
  * Visual QA / e2e hooks — scripts/e2e-2d.mjs + capture-2d.mjs
  * freeze() + setPose() make phone-viewport snapshots deterministic.
  */
+loadDiverSprites().catch((err) => {
+  console.error("2D diver sprites failed to load", err);
+});
+
 window.__depth2d = {
-  ready: () => Boolean(startBtn),
+  ready: () => Boolean(startBtn) && spritesReady(),
   getState: () => ({
     ...state,
     thrust: input.thrust,
     frozen,
     seed: e2eSeed,
     worldTime: world.time,
+    sprites: spritesReady(),
   }),
   /** Human streamline station fractions (fingertips → fin tip). */
   getAnatomy: () => ({
     stations: { ...STATIONS },
     bodyLenM: BODY_LEN_M,
+    sprites: spritesReady(),
+    renderer: "sprite-mesh",
   }),
   start: () => {
     frozen = false;
