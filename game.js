@@ -460,13 +460,13 @@ let qaCameraMode = null;
 
 function updateCamera(dt) {
   if (qaCameraMode === "lookup" && diver) {
-    // Near-nadir wide FOV: Snell ~97° disc fills frame with a dark TIR ring outside.
+    // Near-nadir wide FOV: centered ~97° Snell disc + thin dark TIR ring.
     const d = Math.max(2.5, state.depth);
-    const bias = d * 0.28; // slight aim offset so rim/glitter read on one side
+    const bias = d * 0.08; // tiny offset so rim reads without ovalizing the disc
     camera.up.set(0, 0, -1);
-    camera.position.set(diver.position.x, diver.position.y + 0.2, diver.position.z);
-    camera.lookAt(diver.position.x + bias * 0.7, 0.08, diver.position.z + bias * 0.55);
-    camera.fov = 108;
+    camera.position.set(diver.position.x, diver.position.y + 0.15, diver.position.z);
+    camera.lookAt(diver.position.x + bias * 0.5, 0.02, diver.position.z + bias * 0.4);
+    camera.fov = 110;
     camera.updateProjectionMatrix();
     if (renderer) {
       renderer.toneMappingExposure = Math.min(renderer.toneMappingExposure, 0.66);
@@ -481,11 +481,12 @@ function updateCamera(dt) {
     if (w?.causticGroup) w.causticGroup.visible = false;
     if (w?.shaftGroup) w.shaftGroup.visible = false;
     if (w?.causticPlane) w.causticPlane.visible = false;
-    // Clear column so Snell optics are the subject
+    // Clear column / clutter so Snell optics are the subject
     if (w?.fishGroup) w.fishGroup.visible = false;
     if (w?.seabed) w.seabed.visible = false;
     if (w?.kelpGroup) w.kelpGroup.visible = false;
     if (w?.depthRingGroup) w.depthRingGroup.visible = false;
+    if (w?.waterGroup) w.waterGroup.visible = false;
     lookReady = false;
     return;
   }
@@ -509,6 +510,7 @@ function updateCamera(dt) {
     if (w?.seabed) w.seabed.visible = true;
     if (w?.kelpGroup) w.kelpGroup.visible = true;
     if (w?.depthRingGroup) w.depthRingGroup.visible = true;
+    if (w?.waterGroup) w.waterGroup.visible = true;
     lookReady = false;
     return;
   }

@@ -400,6 +400,7 @@ export function createWorld(opts) {
     causticTex: null,
     causticGroup,
     shaftGroup,
+    waterGroup,
     seabed,
     kelpGroup,
     fishGroup,

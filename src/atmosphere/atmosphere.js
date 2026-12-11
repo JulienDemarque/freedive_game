@@ -141,9 +141,9 @@ export function createAtmosphere(opts) {
       surfMat.uniforms.uTurbidity.value = turbidity;
       surfMat.uniforms.uDepth.value = depth;
       surfMat.uniforms.uOpacity.value = THREE.MathUtils.clamp(snellOp + 0.2 * (1 - Math.min(1, depth / 18)), 0.04, 0.9);
-      // Enough Gerstner tilt for a rippled rim at all depths; never fully flatten
+      // Very light Snell normal tilt — geometric disc + soft capillary ripple only
       if (surfMat.uniforms.uWaveTilt) {
-        surfMat.uniforms.uWaveTilt.value = THREE.MathUtils.clamp(0.82 + depth / 50, 0.82, 1);
+        surfMat.uniforms.uWaveTilt.value = THREE.MathUtils.clamp(0.14 + depth / 180, 0.14, 0.28);
       }
       // Open-ocean TIR blanket: deep near-black (#041820), lift slightly with turbidity
       const ur = (0x04 + Math.round(6 * turbidity)) / 255;

@@ -21,14 +21,12 @@ const OUT =
   "/cursor/stores/bc-01a2194f-db4d-711c-af90-c96c6d33605a/media/water-port";
 const PORT = Number(process.env.WATER_PORT_PORT || 8877);
 
-/** Real-game shots: OTS with diver + look-up Snell proof (hero depths). */
-const SHOTS = [
-  // OTS: three-quarter behind diver in open water
+/** Full set: OTS + look-ups. Polish pass (water-port-2): three look-up depths only. */
+const FULL_SHOTS = [
   { name: "surface-0m-ots", depth: 2.5, mode: "ots", yaw: 0.45, pitch: 0.22 },
   { name: "shallow-5m-ots", depth: 5, mode: "ots", yaw: 0.5, pitch: 0.28 },
   { name: "mid-15m-ots", depth: 15, mode: "ots", yaw: 0.4, pitch: 0.3 },
   { name: "deep-30m-ots", depth: 30, mode: "ots", yaw: 0.35, pitch: 0.28 },
-  // Look-up heroes: disc + crisp rim + TIR at 3 depths (+ mid refs)
   { name: "lookup-5m", depth: 5, mode: "lookup", yaw: 0.1, pitch: 0.05 },
   { name: "lookup-8m", depth: 8, mode: "lookup", yaw: 0.08, pitch: 0.05 },
   { name: "lookup-15m", depth: 15, mode: "lookup", yaw: 0.06, pitch: 0.05 },
@@ -38,6 +36,15 @@ const SHOTS = [
   { name: "deep-30m-up", depth: 22, mode: "lookup", yaw: 0.05, pitch: 0.05 },
   { name: "lookup-20m", depth: 12, mode: "lookup", yaw: 0.07, pitch: 0.05 },
 ];
+const LOOKUP_SHOTS = [
+  { name: "lookup-5m", depth: 5, mode: "lookup", yaw: 0.05, pitch: 0.02 },
+  { name: "lookup-8m", depth: 8, mode: "lookup", yaw: 0.04, pitch: 0.02 },
+  { name: "lookup-15m", depth: 15, mode: "lookup", yaw: 0.03, pitch: 0.02 },
+];
+const SHOTS =
+  process.env.WATER_PORT_SHOTS === "lookup" || OUT.includes("water-port-2")
+    ? LOOKUP_SHOTS
+    : FULL_SHOTS;
 
 const MIME = {
   ".html": "text/html",

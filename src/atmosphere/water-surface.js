@@ -32,6 +32,7 @@ uniform float uWaveCount; // 3–6 active Gerstner components
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying vec2 vXZ;
+varying vec2 vGridXZ; // undeformed world xz — Snell disc must ignore Gerstner lateral warp
 
 // PlaneGeometry is XY with +Z normal; mesh rot.x=-PI/2 maps local Z → world Y.
 // Displace in local space: (x,y) = horizontal, z = height.
@@ -51,6 +52,10 @@ void main() {
   vec2 xz = pos.xy;
   vec3 nAccum = vec3(0.0, 0.0, 1.0);
   vec3 disp = vec3(0.0);
+
+  // Undeformed grid in world XZ for a clean Snell disc
+  vec4 gridWorld = modelMatrix * vec4(position, 1.0);
+  vGridXZ = gridWorld.xz;
 
   // Wave table mirrors GERSTNER_WAVES; uWaveCount trims for low tier
   disp += gerstnerLocal(xz, uTime, vec2(1.0, 0.0), 0.11, 0.45, 0.55, 1.15, nAccum);
@@ -95,6 +100,7 @@ uniform float uWaveTilt;     // 0–1: how much Gerstner/capillary tilt Snell no
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying vec2 vXZ;
+varying vec2 vGridXZ;
 
 const float IOR_W = 1.333;
 const float IOR_R = 1.331;
@@ -134,19 +140,24 @@ float vnoise(vec2 p) {
 }
 
 vec3 capillaryNormal(vec3 Nup) {
-  // Gentle capillary tilt — enough for glitter/rim wobble, not pixel hash silhouette
-  float e = 0.18;
-  vec2 p = vXZ * 1.8 + vec2(uTime * 0.28, -uTime * 0.2);
+  // Soft low-freq capillary tilt — gentle disc ripple, not jagged silhouette
+  float e = 0.22;
+  vec2 p = vXZ * 0.85 + vec2(uTime * 0.18, -uTime * 0.14);
   float n0 = vnoise(p);
   float nx = vnoise(p + vec2(e, 0.0)) - n0;
   float nz = vnoise(p + vec2(0.0, e)) - n0;
-  if (uGlitter > 0.5) {
-    vec2 p2 = vXZ * 3.6 + vec2(-uTime * 0.4, uTime * 0.32);
-    float n1 = vnoise(p2);
-    nx += 0.3 * (vnoise(p2 + vec2(e, 0.0)) - n1);
-    nz += 0.3 * (vnoise(p2 + vec2(0.0, e)) - n1);
-  }
-  return normalize(Nup + vec3(nx, 0.0, nz) * 0.22);
+  vec2 p2 = vXZ * 1.7 + vec2(-uTime * 0.22, uTime * 0.16);
+  float n1 = vnoise(p2);
+  nx += 0.35 * (vnoise(p2 + vec2(e, 0.0)) - n1);
+  nz += 0.35 * (vnoise(p2 + vec2(0.0, e)) - n1);
+  return normalize(Nup + vec3(nx, 0.0, nz) * 0.08);
+}
+
+// Soft polar ripple — tiny lobes so the disc reads as near-circular
+float snellPolarRipple(vec2 xzCam) {
+  float ang = atan(xzCam.y, xzCam.x);
+  return 0.0035 * sin(ang * 2.0 + uTime * 0.32)
+       + 0.0020 * sin(ang * 3.0 - uTime * 0.48);
 }
 
 float fbm2(vec2 p) {
@@ -207,19 +218,19 @@ vec3 sampleSky(vec3 dir) {
   return softClampSky(max(sky, vec3(0.0)));
 }
 
-// Wave-driven shade: Gerstner/capillary normals paint structure across the disc
+// Soft wave shade across the disc — keep clouds readable, avoid blotchy wash
 vec3 waveModulateSky(vec3 sky, vec3 Nup, vec3 Tdir) {
   float tilt = length(Nup.xz);
   float facing = clamp(Nup.y, 0.0, 1.0);
   float sunLean = clamp(dot(normalize(Nup), normalize(vec3(0.28, 0.9, 0.18))), 0.0, 1.0);
-  float shade = 0.58 + 0.3 * facing + 0.28 * sunLean - 0.32 * tilt;
-  vec3 cool = sky * vec3(0.8, 0.94, 1.12);
-  vec3 warm = sky * vec3(1.1, 1.04, 0.9);
-  sky = mix(cool, warm, sunLean * 0.85);
-  float ripple = 0.84 + 0.22 * vnoise(Tdir.xz * 4.8 + uTime * 0.16);
-  ripple *= 0.9 + 0.16 * vnoise(vXZ * 0.4 + uTime * 0.07);
-  float bands = 0.92 + 0.14 * sin(vXZ.x * 0.7 + uTime * 0.35) * sin(vXZ.y * 0.55 - uTime * 0.22);
-  return softClampSky(sky * clamp(shade, 0.42, 1.28) * ripple * bands);
+  float shade = 0.72 + 0.2 * facing + 0.18 * sunLean - 0.14 * tilt;
+  vec3 cool = sky * vec3(0.88, 0.96, 1.08);
+  vec3 warm = sky * vec3(1.06, 1.02, 0.94);
+  sky = mix(cool, warm, sunLean * 0.55);
+  float ripple = 0.92 + 0.1 * vnoise(Tdir.xz * 3.2 + uTime * 0.12);
+  ripple *= 0.95 + 0.08 * vnoise(vXZ * 0.3 + uTime * 0.05);
+  float bands = 0.96 + 0.06 * sin(vXZ.x * 0.55 + uTime * 0.28) * sin(vXZ.y * 0.4 - uTime * 0.18);
+  return softClampSky(sky * clamp(shade, 0.62, 1.15) * ripple * bands);
 }
 
 float undersideCaustic(vec2 xz, float t) {
@@ -260,27 +271,36 @@ void main() {
   vec3 col;
 
   if (fromBelow) {
-    vec3 Ncap = capillaryNormal(Nbase);
-    // Keep enough Gerstner/capillary tilt for a rippled rim at every depth
-    float tilt = clamp(uWaveTilt, 0.55, 1.0);
-    vec3 Nup = normalize(mix(vec3(0.0, 1.0, 0.0), Ncap, tilt));
+    // Analytic flat-plane Snell (~97°): reconstruct hit on y=surface using xz only so
+    // Gerstner displacement cannot rag the disc. Soft polar ripple = gentle waves.
+    vec3 Nflat = vec3(0.0, 1.0, 0.0);
+    vec3 Nsoft = capillaryNormal(Nflat);
+    float tilt = clamp(uWaveTilt, 0.08, 0.3);
+    vec3 Nup = normalize(mix(Nflat, Nsoft, tilt));
     vec3 Nw = -Nup;
-    float F = fresnelWater(I, Nup, IOR_W);
+
+    // Undeformed grid xz → near-perfect circle; tiny polar ripple = gentle waves
+    vec2 xzCam = vGridXZ - cameraPosition.xz;
+    vec3 hitFlat = vec3(vGridXZ.x, 0.0, vGridXZ.y);
+    vec3 Iflat = normalize(hitFlat - cameraPosition);
+    float cosi = clamp(dot(Iflat, Nflat), 0.0, 1.0);
+    float cosCrit = COS_CRIT + snellPolarRipple(xzCam);
+    // Screen-aware AA + extra soft pad into TIR
+    float fw = fwidth(cosi);
+    float edgeW = max(mix(0.022, 0.014, uQuality), fw * 1.1);
+    float win = smoothstep(cosCrit - edgeW, cosCrit + edgeW * 0.2, cosi);
+    float toTir = 1.0 - smoothstep(cosCrit - edgeW * 2.8, cosCrit + edgeW * 0.15, cosi);
+
+    float F = fresnelWater(Iflat, Nup, IOR_W);
     float Ttrans = 1.0 - F;
-    vec3 tir = snellBlanket(I, Nw);
+    vec3 tir = snellBlanket(Iflat, Nw);
 
-    vec3 Tr = refract(I, Nw, IOR_R);
-    vec3 Tb = refract(I, Nw, IOR_B);
-    vec3 Tdir = refract(I, Nw, IOR_W);
+    vec3 Tr = refract(Iflat, Nw, IOR_R);
+    vec3 Tb = refract(Iflat, Nw, IOR_B);
+    vec3 Tdir = refract(Iflat, Nw, IOR_W);
+    bool fullTir = length(Tdir) < 1e-4 || win < 0.001;
 
-    // Crisp anti-aliased critical edge — narrow AA so rim stays readable
-    float cosi = clamp(dot(normalize(I), normalize(Nup)), 0.0, 1.0);
-    float edgeW = mix(0.012, 0.008, uQuality);
-    float win = smoothstep(COS_CRIT - edgeW, COS_CRIT + edgeW, cosi);
-
-    bool fullTir = length(Tdir) < 1e-4;
-
-    if (fullTir || win < 0.001) {
+    if (fullTir) {
       col = tir;
     } else {
       vec3 dirR = length(Tr) > 1e-4 ? normalize(Tr) : normalize(-Nw);
@@ -295,48 +315,45 @@ void main() {
         sky = sampleSky(dirM);
       }
       sky = waveModulateSky(sky, Nup, dirM);
-      // Partial etendue — leave headroom for cloud structure under ACES
-      float etendue = mix(1.0, N2, 0.28);
-      // Rim transmission death: T plunges near critical → bright center, darkening rim
-      float rimT = pow(max(Ttrans, 0.0), 1.35);
-      sky *= uSkyLum * etendue * max(rimT, 0.03);
+      float etendue = mix(1.0, N2, 0.26);
+      float rimT = pow(max(Ttrans, 0.0), 1.05);
+      sky *= uSkyLum * etendue * max(rimT, 0.08);
       sky *= exp(-uDepth * 0.006);
       sky = softClampSky(sky);
 
-      // Prefer sky inside window; Fresnel only softens the last degrees (readable disc)
-      float fMix = smoothstep(0.62, 0.99, F);
-      col = mix(sky, tir, fMix);
+      // Smooth sky → TIR falloff (no hard paste)
+      col = mix(sky, tir, clamp(toTir, 0.0, 1.0));
       col = mix(tir, col, win);
 
-      // Bright cyan-white rim band just inside the critical edge
-      float rim = smoothstep(COS_CRIT - 0.085, COS_CRIT - 0.012, cosi)
-                * (1.0 - smoothstep(COS_CRIT - 0.012, COS_CRIT + edgeW, cosi));
-      col += vec3(0.85, 1.0, 1.1) * rim * uSkyLum * 1.35 * win;
+      // Thin crisp bright rim
+      float rimDist = abs(cosi - cosCrit) / max(edgeW, 1e-4);
+      float rim = exp(-rimDist * rimDist * 5.5) * win;
+      col += vec3(0.75, 0.92, 1.08) * rim * uSkyLum * 0.58;
 
-      // Chromatic fringe along the critical rim
+      // Soft chromatic fringe (warm inside / cool outside the rim)
       if (uChroma > 0.5) {
-        float fringe = (1.0 - step(1e-4, length(Tb))) * step(1e-4, length(Tr));
-        fringe = max(fringe, rim * 0.75);
-        vec3 fringeCol = col * vec3(1.22, 0.9, 0.78) + vec3(0.18, 0.04, 0.02) * uSkyLum;
-        col = mix(col, fringeCol, fringe * 0.7);
+        float fringe = exp(-rimDist * rimDist * 2.8) * win;
+        vec3 warm = col * vec3(1.14, 0.94, 0.86);
+        vec3 cool = col * vec3(0.88, 0.96, 1.14);
+        float side = clamp((cosi - cosCrit) / edgeW, -1.0, 1.0);
+        col = mix(col, mix(warm, cool, side * 0.5 + 0.5), fringe * 0.55);
       }
     }
 
     if (uGlitter > 0.5) {
-      // Sparse flecks on the critical rim — glitter, not a noise band
-      float rimBand = smoothstep(COS_CRIT - 0.09, COS_CRIT - 0.02, cosi)
-                    * (1.0 - smoothstep(COS_CRIT - 0.02, COS_CRIT + 0.03, cosi));
-      float spark = pow(hash21(floor(vXZ * 36.0) + floor(uTime * 3.0)), 16.0);
-      spark += 0.55 * pow(hash21(floor(vXZ * 64.0) - floor(uTime * 4.5)), 20.0);
-      col += vec3(0.95, 0.98, 1.0) * spark * rimBand * uSkyLum * 1.8;
-      col += vec3(1.0, 0.75, 0.4) * spark * rimBand * uSkyLum * 0.35;
+      // Subtle fine glitter — soft sheen along the rim only
+      float rimDist = abs(cosi - cosCrit) / max(edgeW, 1e-4);
+      float rimBand = exp(-rimDist * rimDist * 3.5) * win;
+      float g0 = vnoise(vGridXZ * 2.0 + vec2(uTime * 0.18, -uTime * 0.14));
+      float sheen = smoothstep(0.5, 0.88, g0) * 0.4;
+      col += vec3(0.85, 0.94, 1.0) * sheen * rimBand * uSkyLum * 0.16;
     }
 
     if (uUndersideCaus > 0.5) {
       float caus = undersideCaustic(vXZ, uTime);
-      float sunAlign = pow(max(dot(normalize(-I), normalize(vec3(0.28, 0.9, 0.18))), 0.0), 4.0);
+      float sunAlign = pow(max(dot(normalize(-Iflat), normalize(vec3(0.28, 0.9, 0.18))), 0.0), 4.0);
       float causGate = Ttrans * uSkyLum * (0.3 + 0.7 * sunAlign) * (1.0 - smoothstep(16.0, 24.0, uDepth));
-      col += vec3(0.65, 0.9, 1.0) * caus * causGate * 0.1;
+      col += vec3(0.65, 0.9, 1.0) * caus * causGate * 0.05;
     }
 
     col = softClampSky(col);
@@ -398,7 +415,7 @@ export function createWaterSurface(opts = {}) {
       uCloudOctaves: { value: cloudOctaves },
       uUndersideCaus: { value: undersideCaustics ? 1 : 0 },
       uQuality: { value: quality },
-      uWaveTilt: { value: 1 },
+      uWaveTilt: { value: 0.28 },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,
