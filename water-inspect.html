@@ -34,7 +34,8 @@
     import { createAtmosphere } from "./src/atmosphere/index.js";
 
     const params = new URLSearchParams(location.search);
-    const quality = params.get("quality") || "high";
+    const qRaw = params.get("quality") || "high";
+    const quality = qRaw === "low" || qRaw === "medium" || qRaw === "high" ? qRaw : "high";
     const canvas = document.getElementById("c");
     const hud = document.getElementById("hud");
 
@@ -59,7 +60,9 @@
     });
 
     let depth = Number(params.get("depth") || 5);
-    let look = params.get("look") || "ots"; // ots | up | down
+    if (!Number.isFinite(depth)) depth = 5;
+    const lookRaw = params.get("look") || "ots";
+    let look = lookRaw === "up" || lookRaw === "down" || lookRaw === "ots" ? lookRaw : "ots";
     let time = 0;
     let last = performance.now();
     let renderMsAccum = 0;
@@ -104,7 +107,16 @@
     function applyPose() {
       placeCamera();
       atmosphere.update(depth, { x: 0, y: -depth, z: 0 });
-      hud.innerHTML = `<strong>Water inspect</strong> — ${depth.toFixed(1)} m · look=${look} · quality=${atmosphere.qualityTier} · cost≈${atmosphere.relativeCost}`;
+      // textContent only — avoid XSS from query params (CodeQL)
+      hud.replaceChildren();
+      const title = document.createElement("strong");
+      title.textContent = "Water inspect";
+      hud.append(
+        title,
+        document.createTextNode(
+          ` — ${depth.toFixed(1)} m · look=${look} · quality=${atmosphere.qualityTier} · cost≈${atmosphere.relativeCost}`
+        )
+      );
     }
 
     function frame(now) {
