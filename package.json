@@ -17,6 +17,6 @@
   },
   "devDependencies": {
     "playwright-core": "^1.65.2",
-    "vitest": "^3.0.5"
+    "vitest": "^5.1.2"
   }
 }
