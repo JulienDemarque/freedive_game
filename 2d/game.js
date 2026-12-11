@@ -448,6 +448,7 @@ function frame(now) {
  * freeze() + setPose() make phone-viewport snapshots deterministic.
  */
 window.__depth2d = {
+  ready: () => Boolean(startBtn),
   getState: () => ({
     ...state,
     thrust: input.thrust,
@@ -459,6 +460,36 @@ window.__depth2d = {
     frozen = false;
     resetDive();
   },
+  setBreath({ o2, co2, hr } = {}) {
+    if (o2 != null) state.o2 = o2;
+    if (co2 != null) state.co2 = co2;
+    if (hr != null) state.hr = hr;
+    syncHud();
+  },
+  forceBlackout() {
+    state.o2 = 0;
+    failDive();
+  },
+  setInput({ steerX, steerY, thrust } = {}) {
+    if (steerX != null) input.steerX = steerX;
+    if (steerY != null) input.steerY = steerY;
+    if (thrust != null) {
+      input.thrust = thrust;
+      setThrustVisual(hud, thrust);
+    }
+    if (steerX != null || steerY != null) {
+      setStickVisual(hud, input.steerX, input.steerY);
+    }
+    if (thrust != null) input.thrustId = -1;
+    if (steerX != null || steerY != null) input.stickId = -1;
+  },
+  clearInput() {
+    clearAxes(input);
+    input.stickId = input.thrustId = null;
+    setStickVisual(hud, 0, 0);
+    setThrustVisual(hud, 0);
+  },
+
   /**
    * Freeze sim clock and reseed world for stable screenshots.
    * @param {{ time?: number, seed?: number, hideHudChrome?: boolean }} [opts]

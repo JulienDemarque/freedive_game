@@ -1,0 +1,58 @@
+# Browser e2e — keep separate from test.yml and security.yml.
+name: e2e
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  user-stories:
+    name: User-story Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium (Playwright)
+        run: npx --yes playwright@1.65.2 install chromium --with-deps
+
+      - name: User-story mapping check
+        run: npm run test:user-stories
+
+      - name: E2E 3D user stories
+        run: npm run e2e:3d
+        env:
+          E2E_SHOT_DIR: snapshots/e2e/3d
+
+      - name: E2E 2D user stories
+        run: npm run e2e:2d-stories
+        env:
+          E2E_SHOT_DIR: snapshots/e2e/2d
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-screenshots-${{ github.sha }}
+          path: snapshots/e2e/
+          if-no-files-found: warn
+          retention-days: 14

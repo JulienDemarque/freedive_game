@@ -3,13 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run && npm run test:boundaries && npm run test:csp",
+    "test": "vitest run && npm run test:boundaries && npm run test:csp && npm run test:user-stories",
     "test:unit": "vitest run",
     "test:boundaries": "node --test tests/boundaries/package-boundaries.test.js",
     "test:csp": "node scripts/check-csp-importmap.mjs",
+    "test:user-stories": "node scripts/check-user-stories.mjs",
     "test:watch": "vitest",
     "serve": "python3 -m http.server 8765 --bind 127.0.0.1",
-    "e2e:2d": "node scripts/e2e-2d.mjs"
+    "e2e:2d": "node scripts/e2e-2d.mjs",
+    "e2e:3d": "node tests/e2e/3d-user-stories.mjs",
+    "e2e:2d-stories": "node tests/e2e/2d-user-stories.mjs",
+    "e2e:stories": "npm run e2e:3d && npm run e2e:2d-stories"
   },
   "devDependencies": {
     "playwright-core": "^1.65.2",

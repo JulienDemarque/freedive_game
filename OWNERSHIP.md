@@ -17,6 +17,9 @@ Path-level rules so agents / humans can ship parallel PRs without fighting over 
 | `assets/vendor/` | **Bootstrap** | Vendored engines (Three). Do not edit binary/vendor sources in feature PRs. |
 | `src/data/sites/` | **Design/content** or Core | Reserved. Schema changes need sim review. |
 | `tests/` | Owner of code under test | Pure helpers required; update tests in the same PR. |
+| `tests/e2e/3d-user-stories.mjs` | **Bootstrap** | 3D user-story Playwright coverage (`US-3D-*`). |
+| `tests/e2e/2d-user-stories.mjs` | **2D view** | 2D user-story Playwright coverage (`US-2D-*`). |
+| `docs/USER_STORIES.md` | Coordinator / slice owner | Story ids must stay mapped to e2e tests. |
 | `OWNERSHIP.md` / `.github/CODEOWNERS` | Coordinator | |
 
 ## Rules that prevent conflicts
@@ -27,5 +30,6 @@ Path-level rules so agents / humans can ship parallel PRs without fighting over 
 4. **Sim / core changes are vertical** — math change + unit tests; views adapt in follow-up if signatures break.
 5. **No new god-file** — if a bootstrap grows past ~200 lines of logic, extract to `src/app/` or the owning package.
 6. **Allowed dependency direction** (arrows point toward sim): views → sim; platform → sim; never view ↔ view; never sim → views/platform/DOM/Three.
+7. **User stories + e2e** — every new user story or user-facing change must add/update its entry in `docs/USER_STORIES.md` and e2e coverage under `tests/e2e/` (owning area). CI fails when a listed `US-*` id has no e2e reference (`npm run test:user-stories`). Browser e2e lives in `.github/workflows/e2e.yml` (separate from unit/security).
 
 See each package’s `AGENTS.md` for public exports and forbidden imports. CI enforces boundaries via `npm run test:boundaries`.
