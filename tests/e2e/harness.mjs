@@ -35,15 +35,51 @@ export function loadCsp() {
   );
 }
 
+/** Allow only same-origin absolute paths (no scheme/host open redirects). */
+function safePath(urlPath) {
+  if (typeof urlPath !== "string" || !urlPath.startsWith("/") || urlPath.startsWith("//")) {
+    return null;
+  }
+  if (urlPath.includes("\\") || urlPath.includes("\0")) return null;
+  try {
+    // Reject anything URL() would treat as absolute with a host.
+    const u = new URL(urlPath, "http://127.0.0.1");
+    if (u.origin !== "http://127.0.0.1") return null;
+    return u.pathname;
+  } catch {
+    return null;
+  }
+}
+
 export async function serveStatic({ port, csp = loadCsp() } = {}) {
   const server = createServer((req, res) => {
-    const raw = decodeURIComponent((req.url || "/").split("?")[0]);
-    if (raw.length > 1 && raw.endsWith("/")) {
-      res.writeHead(308, { Location: raw.replace(/\/+$/, "") || "/" });
+    let raw;
+    try {
+      raw = decodeURIComponent((req.url || "/").split("?")[0]);
+    } catch {
+      res.writeHead(400);
+      res.end("bad request");
+      return;
+    }
+    const pathname = safePath(raw);
+    if (!pathname) {
+      res.writeHead(400);
+      res.end("bad path");
+      return;
+    }
+    // Mimic vercel trailingSlash:false — only redirect to a validated local path.
+    if (pathname.length > 1 && pathname.endsWith("/")) {
+      const dest = safePath(pathname.replace(/\/+$/, "") || "/");
+      if (!dest) {
+        res.writeHead(400);
+        res.end("bad path");
+        return;
+      }
+      res.writeHead(308, { Location: dest });
       res.end();
       return;
     }
-    let rel = raw;
+    let rel = pathname;
     if (rel === "/") rel = "/index.html";
     else if (rel === "/2d") rel = "/2d/index.html";
     const filePath = path.join(ROOT, rel);
