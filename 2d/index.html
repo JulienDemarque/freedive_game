@@ -17,8 +17,10 @@
     href="https://fonts.googleapis.com/css2?family=Figtree:wght@450;600;700&family=Syne:wght@700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="../style.css" />
-  <link rel="stylesheet" href="./style.css" />
+  <!-- Root-absolute paths: vercel.json trailingSlash:false serves this at /2d,
+       where ./game.js would wrongly resolve to /game.js (the 3D bootstrap). -->
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/2d/style.css" />
 </head>
 <body class="mode-2d">
   <div id="app">
@@ -57,7 +59,7 @@
         <p class="brand">Depth</p>
         <p class="sub">Side view. Aim. Kick. Surface before Breath runs out.</p>
         <button id="start-btn" type="button">Dive</button>
-        <p class="mode-switch"><a href="../">Open 3D version</a></p>
+        <p class="mode-switch"><a href="/">Open 3D version</a></p>
       </div>
 
       <div id="fail" class="panel panel-fail hidden">
@@ -84,6 +86,6 @@
     </div>
   </div>
 
-  <script type="module" src="./game.js"></script>
+  <script type="module" src="/2d/game.js"></script>
 </body>
 </html>
