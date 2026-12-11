@@ -3,9 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run && npm run test:boundaries",
+    "test": "vitest run && npm run test:boundaries && npm run test:csp",
     "test:unit": "vitest run",
     "test:boundaries": "node --test tests/boundaries/package-boundaries.test.js",
+    "test:csp": "node scripts/check-csp-importmap.mjs",
     "test:watch": "vitest",
     "serve": "python3 -m http.server 8765 --bind 127.0.0.1",
     "e2e:2d": "node scripts/e2e-2d.mjs"

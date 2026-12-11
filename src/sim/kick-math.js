@@ -9,6 +9,8 @@
  * (arm↔body angle changes), shin→pocket→proximal colinear, distal tip flex.
  */
 
+import { lerp } from "./math.js";
+
 /** Sustain between dolphin-kick crests (m/s² along facing at full thrust). */
 export const THRUST_FORCE = 5.0; // upper game-tuning band — clears surface buoyancy when aimed down
 /** Crest shove before PULSE_SPEED_SCALE (short bump, not a jet). */
@@ -103,10 +105,6 @@ export const UNDULATION = Object.freeze({
   armZBase: 0.003,
   armZOsc: 0.003,
 });
-
-export function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
 
 function saturate(t) {
   return Math.min(1, Math.max(0, t));
