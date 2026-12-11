@@ -78,6 +78,14 @@
         <button id="retry-btn" type="button">Try again</button>
       </div>
 
+      <div id="webgl-fallback" class="panel panel-fail hidden" role="alert" aria-live="assertive">
+        <p class="eyebrow">Graphics</p>
+        <p class="brand">Paused</p>
+        <p id="webgl-fallback-copy" class="sub">WebGL stopped. Tap retry to continue diving.</p>
+        <button id="webgl-retry-btn" type="button">Retry</button>
+        <p class="mode-switch"><a href="./2d/">Try 2D side view</a></p>
+      </div>
+
       <div id="coach" class="hidden" aria-live="polite"></div>
       <div id="touch-hint" class="hidden">Left: aim · Right: kick</div>
 
