@@ -79,13 +79,29 @@ const state = {
 
 const input = createInputState();
 const keys = new Set();
-const world = createWorld2d(7);
+/** @type {ReturnType<typeof createWorld2d>} */
+let world = createWorld2d(7);
 const cam = createCamera2d();
 const juice = createJuice2d();
+
+/** When true, sim time / world / juice do not advance (stable e2e snapshots). */
+let frozen = false;
+let e2eSeed = 7;
 
 let cssW = 1;
 let cssH = 1;
 let dpr = 1;
+
+function replaceWorld(seed) {
+  const next = createWorld2d(seed);
+  world.snow = next.snow;
+  world.kelp = next.kelp;
+  world.rocks = next.rocks;
+  world.shafts = next.shafts;
+  world.time = next.time;
+  world.rng = next.rng;
+  e2eSeed = seed;
+}
 
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -371,16 +387,16 @@ function render() {
 let last = performance.now();
 
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.05);
+  const dt = frozen ? 0 : Math.min((now - last) / 1000, 0.05);
   last = now;
-  state.time += dt;
+  if (!frozen) state.time += dt;
 
-  if (state.playing && !state.dead) {
+  if (!frozen && state.playing && !state.dead) {
     pollKeyboard();
     updatePhysics(dt);
     state.coachElapsed += dt;
     updateCoach(hud, state.coachElapsed);
-  } else if (!state.playing && !state.dead) {
+  } else if (!frozen && !state.playing && !state.dead) {
     // Title idle bob
     state.y = -1.05 + Math.sin(state.time * 1.1) * 0.08;
     state.pitch = 0.28 + Math.sin(state.time * 0.7) * 0.06;
@@ -390,8 +406,10 @@ function frame(now) {
     state.depth = Math.max(0, -state.y);
   }
 
-  updateWorld2d(world, dt, state.x);
-  updateJuice2d(juice, dt);
+  if (!frozen) {
+    updateWorld2d(world, dt, state.x);
+    updateJuice2d(juice, dt);
+  }
   updateCamera2d(
     cam,
     {
@@ -402,8 +420,8 @@ function frame(now) {
       vx: state.vx,
       vy: state.vy,
     },
-    dt,
-    shakeOffset(juice, state.time)
+    frozen ? 1 : dt,
+    frozen ? { ox: 0, oy: 0 } : shakeOffset(juice, state.time)
   );
 
   render();
@@ -411,12 +429,49 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-/** Visual QA / capture hooks — used by scripts/capture-2d.mjs */
+/**
+ * Visual QA / e2e hooks — scripts/e2e-2d.mjs + capture-2d.mjs
+ * freeze() + setPose() make phone-viewport snapshots deterministic.
+ */
 window.__depth2d = {
-  getState: () => ({ ...state, thrust: input.thrust }),
-  start: () => resetDive(),
-  setPose({ depth, pitch, phase, thrust, amp, x, zoom } = {}) {
-    if (!state.playing) resetDive();
+  getState: () => ({
+    ...state,
+    thrust: input.thrust,
+    frozen,
+    seed: e2eSeed,
+    worldTime: world.time,
+  }),
+  start: () => {
+    frozen = false;
+    resetDive();
+  },
+  /**
+   * Freeze sim clock and reseed world for stable screenshots.
+   * @param {{ time?: number, seed?: number, hideHudChrome?: boolean }} [opts]
+   */
+  freeze(opts = {}) {
+    const seed = opts.seed ?? 7;
+    const time = opts.time ?? 2.5;
+    replaceWorld(seed);
+    world.time = time;
+    state.time = time;
+    juice.trauma = 0;
+    juice.bubbles.length = 0;
+    frozen = true;
+    if (opts.hideHudChrome !== false) {
+      if (hud.coach) {
+        hud.coach.classList.add("hidden");
+        hud.coach.textContent = "";
+      }
+      touchHint.classList.add("hidden");
+    }
+    return { frozen: true, seed, time };
+  },
+  unfreeze() {
+    frozen = false;
+  },
+  setPose({ depth, pitch, phase, thrust, amp, x, zoom, playing } = {}) {
+    if (playing !== false && !state.playing) resetDive();
     if (depth != null) {
       state.depth = depth;
       state.y = -depth;
@@ -434,7 +489,37 @@ window.__depth2d = {
     state.vy = -Math.sin(state.pitch) * 1.1;
     cam.x = state.x;
     cam.y = state.y + 0.15;
+    cam.shakeOx = 0;
+    cam.shakeOy = 0;
     if (zoom != null) cam.zoom = zoom;
+    // Snap follow immediately for captures
+    cam.x = state.x + Math.cos(state.pitch) * 0.45;
+    cam.y = state.y + 0.1 - Math.sin(state.pitch) * 0.15;
+  },
+  /** Title-screen pose without starting a dive. */
+  setTitlePose({ time = 2.5, seed = 7 } = {}) {
+    frozen = false;
+    document.body.classList.remove("playing", "dead");
+    state.playing = false;
+    state.dead = false;
+    hint.classList.remove("hidden");
+    fail.classList.add("hidden");
+    controlsEl.classList.add("hidden");
+    touchHint.classList.add("hidden");
+    if (hud.coach) hud.coach.classList.add("hidden");
+    speedReadout.classList.remove("show");
+    this.freeze({ time, seed, hideHudChrome: true });
+    state.x = 0;
+    state.y = -1.05;
+    state.depth = 1.05;
+    state.pitch = 0.32;
+    state.kickPhase = 1.1;
+    state.amp = 0.06;
+    state.vx = 0;
+    state.vy = 0;
+    cam.x = 0;
+    cam.y = -0.9;
+    cam.zoom = 1;
   },
 };
 

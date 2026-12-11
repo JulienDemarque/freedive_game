@@ -51,6 +51,16 @@ npm test
 
 Watch mode: `npm run test:watch`. CI runs on every PR (`.github/workflows/test.yml`).
 
+### 2D e2e snapshots (local)
+
+Phone-viewport Playwright captures for `/2d/` (deterministic seed + frozen clock). Needs a system Chromium (`CHROME_PATH` or `/usr/bin/chromium`). Not in CI — browser install / flake risk.
+
+```bash
+npm run e2e:2d
+```
+
+Writes PNGs + `manifest.json` to [`snapshots/2d/`](snapshots/2d/).
+
 ## Slices
 
 - **v0 / Slice 1:** vertical hold-kick, fog/light feel

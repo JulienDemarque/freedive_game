@@ -4,3 +4,5 @@ agent-tools/
 .vercel
 node_modules/
 coverage/
+snapshots/2d/*.png
+snapshots/2d/manifest.json
