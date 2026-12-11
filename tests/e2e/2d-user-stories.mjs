@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 2D user-story e2e (owns: src/2d/ + 2d/).
- * Story ids: US-2D-01 … US-2D-08 — see docs/USER_STORIES.md
+ * Story ids: US-2D-01 … US-2D-09 — see docs/USER_STORIES.md
  * Uses seed + freeze where available for stable frames.
  *
  *   node tests/e2e/2d-user-stories.mjs
@@ -178,6 +178,60 @@ async function run() {
     }
     shots.push({ id: "US-2D-08", file: await collect.shot("US-2D-08-retry") });
     console.log("US-2D-08 ok — retry");
+
+    // US-2D-09 — human streamline stations (not a tapered tube)
+    await page.evaluate((seed) => {
+      window.__depth2d.setTitlePose({ seed, time: 2.5 });
+    }, SEED);
+    await page.waitForTimeout(120);
+    const anatomy = await page.evaluate(() => window.__depth2d.getAnatomy());
+    const s = anatomy?.stations;
+    if (
+      !(
+        s &&
+        typeof s.fingertips === "number" &&
+        s.fingertips < s.hands &&
+        s.hands < s.head &&
+        s.head < s.shoulders &&
+        s.shoulders < s.chest &&
+        s.chest < s.waist &&
+        s.waist < s.hips &&
+        s.hips < s.knees &&
+        s.knees < s.ankles &&
+        s.ankles < s.pocket &&
+        s.pocket < s.finTip
+      )
+    ) {
+      throw new Error(
+        `US-2D-09: station order not human streamline ${JSON.stringify(s)}`
+      );
+    }
+    // Skin-tone pixels should exist near the forward (hand) end of the silhouette
+    const skinHits = await page.evaluate(() => {
+      const c = document.getElementById("c");
+      const ctx = c.getContext("2d");
+      const { width: w, height: h } = c;
+      const data = ctx.getImageData(0, 0, w, h).data;
+      let hits = 0;
+      // Sample a mid band; tan skin is R high, G mid, B lower than R
+      for (let y = Math.floor(h * 0.35); y < Math.floor(h * 0.65); y += 4) {
+        for (let x = Math.floor(w * 0.15); x < Math.floor(w * 0.85); x += 4) {
+          const i = (y * w + x) * 4;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          if (r > 160 && g > 110 && g < 210 && b > 70 && b < 180 && r > b + 25) {
+            hits++;
+          }
+        }
+      }
+      return hits;
+    });
+    if (!(skinHits > 8)) {
+      throw new Error(`US-2D-09: expected skin-tone pixels on diver, hits=${skinHits}`);
+    }
+    shots.push({ id: "US-2D-09", file: await collect.shot("US-2D-09-anatomy") });
+    console.log(`US-2D-09 ok — human stations + skin hits=${skinHits}`);
 
     collect.assertClean();
     writeManifest(SHOT_DIR, shots);

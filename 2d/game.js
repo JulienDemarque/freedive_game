@@ -22,6 +22,8 @@ import {
   isUnderwater2d,
   drawDiver,
   idleAmp,
+  STATIONS,
+  BODY_LEN_M,
   createJuice2d,
   addCrestJuice,
   updateJuice2d,
@@ -455,6 +457,11 @@ window.__depth2d = {
     frozen,
     seed: e2eSeed,
     worldTime: world.time,
+  }),
+  /** Human streamline station fractions (fingertips → fin tip). */
+  getAnatomy: () => ({
+    stations: { ...STATIONS },
+    bodyLenM: BODY_LEN_M,
   }),
   start: () => {
     frozen = false;
