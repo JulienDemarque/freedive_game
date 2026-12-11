@@ -310,7 +310,61 @@ function updateDiverAnim(dt) {
   updateDolphinKick(diverJoints, state, input.thrust, dt);
 }
 
+/** Visual-QA override: null = normal OTS, "ots" = locked closer OTS, "lookup" = Snell. */
+let qaCameraMode = null;
+
 function updateCamera(dt) {
+  if (qaCameraMode === "lookup" && diver) {
+    // Near-nadir wide FOV: Snell ~97° disc fills frame with a dark TIR ring outside.
+    const d = Math.max(2.5, state.depth);
+    const bias = d * 0.28; // slight aim offset so rim/glitter read on one side
+    camera.up.set(0, 0, -1);
+    camera.position.set(diver.position.x, diver.position.y + 0.2, diver.position.z);
+    camera.lookAt(diver.position.x + bias * 0.7, 0.08, diver.position.z + bias * 0.55);
+    camera.fov = 108;
+    camera.updateProjectionMatrix();
+    renderer.toneMappingExposure = Math.min(renderer.toneMappingExposure, 0.66);
+    // Dark clear + no fog so any mesh miss matches TIR (not teal wash)
+    renderer.setClearColor(0x041820, 1);
+    if (scene?.fog) {
+      scene.fog.color.setHex(0x041820);
+      scene.fog.density = 0.00001;
+    }
+    const w = atmosphere?.world;
+    if (w?.causticGroup) w.causticGroup.visible = false;
+    if (w?.shaftGroup) w.shaftGroup.visible = false;
+    if (w?.causticPlane) w.causticPlane.visible = false;
+    // Clear column so Snell optics are the subject
+    if (w?.fishGroup) w.fishGroup.visible = false;
+    if (w?.seabed) w.seabed.visible = false;
+    if (w?.kelpGroup) w.kelpGroup.visible = false;
+    if (w?.depthRingGroup) w.depthRingGroup.visible = false;
+    lookReady = false;
+    return;
+  }
+  if (qaCameraMode === "ots" && diver) {
+    // Locked closer OTS — full diver silhouette + column / surface
+    camera.up.set(0, 1, 0);
+    tmp.set(1.05, 1.55, 4.2).applyQuaternion(diver.quaternion);
+    camera.position.copy(diver.position).add(tmp);
+    forward.set(0, 0, -1).applyQuaternion(diver.quaternion);
+    lookTarget.copy(diver.position).add(forward.multiplyScalar(3.2));
+    // Mild upward bias so Snell / shafts read with the diver
+    lookTarget.y += Math.min(1.8, 0.35 + state.depth * 0.04);
+    camera.lookAt(lookTarget);
+    camera.fov = 52;
+    camera.updateProjectionMatrix();
+    const w = atmosphere?.world;
+    if (w?.causticGroup) w.causticGroup.visible = true;
+    if (w?.shaftGroup) w.shaftGroup.visible = true;
+    if (w?.causticPlane) w.causticPlane.visible = state.depth < 28;
+    if (w?.fishGroup) w.fishGroup.visible = true;
+    if (w?.seabed) w.seabed.visible = true;
+    if (w?.kelpGroup) w.kelpGroup.visible = true;
+    if (w?.depthRingGroup) w.depthRingGroup.visible = true;
+    lookReady = false;
+    return;
+  }
   lookReady = updateOverTheShoulderCamera({
     camera,
     diverPosition: diver.position,
@@ -470,6 +524,7 @@ window.__depth3d = {
     yaw: state.yaw,
     pitch: state.pitch,
     speed: state.velocity.length(),
+    qaCameraMode,
   }),
   /** Force physiology fields for fast blackout / recovery stories. */
   setBreath({ o2, co2, hr } = {}) {
@@ -490,6 +545,53 @@ window.__depth3d = {
     if (zeroVelocity) state.velocity.set(0, 0, 0);
     applyDiverOrientation();
     updateHud();
+  },
+  /**
+   * Visual QA framing for water-port shots.
+   * mode: "ots" | "lookup"; hideHud cleans chrome for media.
+   */
+  setVisualQa({ depth, mode = "ots", yaw = 0.35, pitch = 0.55, hideHud = true } = {}) {
+    if (!diver) return;
+    if (!state.playing) {
+      state.playing = true;
+      state.dead = false;
+      document.body.classList.add("playing");
+      document.body.classList.remove("dead");
+      hint?.classList.add("hidden");
+      fail?.classList.add("hidden");
+      controlsEl?.classList.remove("hidden");
+      touchHint?.classList.add("hidden");
+      speedReadout?.classList.remove("hidden-until-play");
+    }
+    qaCameraMode = mode === "lookup" ? "lookup" : mode === "ots" ? "ots" : null;
+    if (depth != null) {
+      state.depth = depth;
+      state.maxDepth = Math.max(state.maxDepth, depth);
+      // Open-water column away from reef/rock clutter for readable OTS proof shots
+      const ox = mode === "ots" ? -6 : 0;
+      const oz = mode === "ots" ? 10 : 0;
+      diver.position.set(ox, -depth, oz);
+    }
+    state.yaw = yaw;
+    state.pitch = pitch;
+    state.velocity.set(0, 0, 0);
+    applyDiverOrientation();
+    lookReady = false;
+    atmosphere.update(state.depth, diver.position);
+    updateCamera(1 / 60);
+    updateHud();
+    if (hideHud) {
+      document.getElementById("hud")?.classList.add("hidden");
+      document.getElementById("controls")?.classList.add("hidden");
+      document.getElementById("mute-btn")?.classList.add("hidden");
+      document.getElementById("touch-hint")?.classList.add("hidden");
+      document.getElementById("coach")?.classList.add("hidden");
+    }
+  },
+  clearVisualQa() {
+    qaCameraMode = null;
+    document.getElementById("hud")?.classList.remove("hidden");
+    lookReady = false;
   },
   forceBlackout() {
     state.o2 = 0;

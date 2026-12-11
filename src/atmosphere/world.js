@@ -108,7 +108,7 @@ export function createWorld(opts) {
 
   const waterSurface = createWaterSurface({
     surfaceY,
-    size: 80,
+    size: 140,
     segments: budgets.surfaceSegments,
     waveCount: budgets.gerstnerWaves,
     glitter: budgets.glitter,

@@ -132,13 +132,17 @@ export function createAtmosphere(opts) {
     const surfMat = world.surfaceMaterial ?? world.surface.material;
     if (surfMat?.uniforms) {
       const { mulB, mulG } = spectralMul(depth, turbidity);
-      // Kd dims the disc with depth; leave headroom for cloud structure
-      surfMat.uniforms.uSkyLum.value = THREE.MathUtils.clamp(0.72 * mulB + 0.35 * mulG, 0.02, 1.0);
+      // Kd dims the disc; keep headroom so clouds/sun don't ACES-clip to white
+      surfMat.uniforms.uSkyLum.value = THREE.MathUtils.clamp(0.48 * mulB + 0.22 * mulG, 0.02, 0.7);
       surfMat.uniforms.uSkyZenith.value.setHex(depth < 12 ? 0xd8eefc : 0xa8c8e0);
       surfMat.uniforms.uSkyHorizon.value.setHex(depth < 12 ? 0x9ec8d4 : 0x5a90a4);
       surfMat.uniforms.uTurbidity.value = turbidity;
       surfMat.uniforms.uDepth.value = depth;
       surfMat.uniforms.uOpacity.value = THREE.MathUtils.clamp(snellOp + 0.2 * (1 - Math.min(1, depth / 18)), 0.04, 0.9);
+      // Enough Gerstner tilt for a rippled rim at all depths; never fully flatten
+      if (surfMat.uniforms.uWaveTilt) {
+        surfMat.uniforms.uWaveTilt.value = THREE.MathUtils.clamp(0.82 + depth / 50, 0.82, 1);
+      }
       // Open-ocean TIR blanket: deep near-black (#041820), lift slightly with turbidity
       const ur = (0x04 + Math.round(6 * turbidity)) / 255;
       const ug = (0x18 + Math.round(10 * turbidity)) / 255;
