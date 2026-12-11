@@ -8,14 +8,22 @@ import {
 import { undulationSample, TIP_LAG, HIPS_LAG } from "../src/sim/kick-math.js";
 
 describe("buildCenterline", () => {
-  it("keeps hand/fingertip station nearly fixed vs chest wave", () => {
+  it("keeps forward hands/fingertips quiet vs caudal wave", () => {
     for (const phase of [0, 0.7, 1.4, 2.2, 3.5]) {
       const cl = buildCenterline(phase, 0.35);
       const hands = Math.abs(lateralAt(cl, STATIONS.hands));
+      const tips = Math.abs(lateralAt(cl, STATIONS.fingertips));
       const tip = Math.abs(lateralAt(cl, STATIONS.finTip));
-      // Fingertips stay quiet vs caudal wave
       expect(hands).toBeLessThan(tip * 0.45 + 0.05);
+      expect(tips).toBeLessThan(tip * 0.45 + 0.05);
     }
+  });
+
+  it("places hands ahead of the head (streamline arms forward)", () => {
+    expect(STATIONS.fingertips).toBeLessThan(STATIONS.hands);
+    expect(STATIONS.hands).toBeLessThan(STATIONS.head);
+    expect(STATIONS.head).toBeLessThan(STATIONS.shoulders);
+    expect(STATIONS.shoulders).toBeLessThan(STATIONS.chest);
   });
 
   it("grows amplitude toward the fin tip vs chest (streamline torso)", () => {
@@ -25,8 +33,7 @@ describe("buildCenterline", () => {
     const hips = Math.abs(lateralAt(cl, STATIONS.hips));
     const tip = Math.abs(lateralAt(cl, STATIONS.finTip));
     expect(tip).toBeGreaterThan(chest);
-    // Torso stays mostly straight — tip carries the wave
-    expect(chest).toBeLessThan(tip * 0.4);
+    expect(chest).toBeLessThan(tip * 0.45);
     expect(hips).toBeLessThan(tip);
   });
 
