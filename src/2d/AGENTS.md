@@ -23,3 +23,7 @@ World, diver, camera2d, juice, physics2d helpers.
 - `src/character/` meshes / GLTF loaders (pose math via `src/sim/` kick-math only)
 - `src/platform/**` (bootstrap wires HUD)
 - Foreign package **internals** outside the pure-helper allowlist
+
+## User stories / e2e
+
+Own `tests/e2e/2d-user-stories.mjs` (`US-2D-*`). Keep `docs/USER_STORIES.md` in sync when changing user-facing 2D behavior.

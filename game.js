@@ -455,3 +455,65 @@ async function boot() {
 boot().catch((err) => {
   console.error("[character] failed to boot diver", err);
 });
+
+/** Playwright / CI hooks — not used by gameplay. */
+window.__depth3d = {
+  ready: () => Boolean(diver) && startBtn && !startBtn.disabled,
+  getState: () => ({
+    playing: state.playing,
+    dead: state.dead,
+    o2: state.o2,
+    co2: state.co2,
+    hr: state.hr,
+    depth: state.depth,
+    maxDepth: state.maxDepth,
+    yaw: state.yaw,
+    pitch: state.pitch,
+    speed: state.velocity.length(),
+  }),
+  /** Force physiology fields for fast blackout / recovery stories. */
+  setBreath({ o2, co2, hr } = {}) {
+    if (o2 != null) state.o2 = o2;
+    if (co2 != null) state.co2 = co2;
+    if (hr != null) state.hr = hr;
+    updateHud();
+  },
+  setPose({ depth, yaw, pitch, zeroVelocity = false } = {}) {
+    if (!diver) return;
+    if (depth != null) {
+      state.depth = depth;
+      state.maxDepth = Math.max(state.maxDepth, depth);
+      diver.position.y = -depth;
+    }
+    if (yaw != null) state.yaw = yaw;
+    if (pitch != null) state.pitch = pitch;
+    if (zeroVelocity) state.velocity.set(0, 0, 0);
+    applyDiverOrientation();
+    updateHud();
+  },
+  forceBlackout() {
+    state.o2 = 0;
+    failDive();
+  },
+  /** Drive steer/thrust without relying on OS key repeat in headless CI. */
+  setInput({ steerX, steerY, thrust } = {}) {
+    if (steerX != null) input.steerX = steerX;
+    if (steerY != null) input.steerY = steerY;
+    if (thrust != null) {
+      input.thrust = thrust;
+      setThrustVisual(hud, thrust);
+    }
+    if (steerX != null || steerY != null) {
+      setStickVisual(hud, input.steerX, input.steerY);
+    }
+    // Mark pointers busy so pollKeyboard does not overwrite e2e input.
+    if (thrust != null) input.thrustId = -1;
+    if (steerX != null || steerY != null) input.stickId = -1;
+  },
+  clearInput() {
+    clearAxes(input);
+    input.stickId = input.thrustId = null;
+    setStickVisual(hud, 0, 0);
+    setThrustVisual(hud, 0);
+  },
+};
