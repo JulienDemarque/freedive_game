@@ -23,9 +23,12 @@ const SEED = 7;
 
 async function waitReady(page) {
   await page.waitForFunction(
-    () => window.__depth2d && typeof window.__depth2d.getState === "function",
+    () =>
+      window.__depth2d &&
+      typeof window.__depth2d.getState === "function" &&
+      window.__depth2d.ready?.() === true,
     null,
-    { timeout: 15000 }
+    { timeout: 20000 }
   );
 }
 
@@ -230,8 +233,13 @@ async function run() {
     if (!(skinHits > 8)) {
       throw new Error(`US-2D-09: expected skin-tone pixels on diver, hits=${skinHits}`);
     }
+    if (anatomy?.renderer !== "sprite-mesh" || !anatomy?.sprites) {
+      throw new Error(
+        `US-2D-09: expected sprite-mesh renderer ready, got ${JSON.stringify(anatomy)}`
+      );
+    }
     shots.push({ id: "US-2D-09", file: await collect.shot("US-2D-09-anatomy") });
-    console.log(`US-2D-09 ok — human stations + skin hits=${skinHits}`);
+    console.log(`US-2D-09 ok — sprite stations + skin hits=${skinHits}`);
 
     collect.assertClean();
     writeManifest(SHOT_DIR, shots);

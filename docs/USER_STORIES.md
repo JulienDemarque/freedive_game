@@ -29,4 +29,4 @@ When you add a new user story or change user-facing behavior, update this list *
 | US-2D-06 | Surfacing recovers Breath / Urge | `tests/e2e/2d-user-stories.mjs` |
 | US-2D-07 | Blackout shows fail panel | `tests/e2e/2d-user-stories.mjs` |
 | US-2D-08 | Retry after blackout starts a new dive | `tests/e2e/2d-user-stories.mjs` |
-| US-2D-09 | Diver reads as human streamline (hands/mask ahead of shoulders, not a tube) | `tests/e2e/2d-user-stories.mjs` |
+| US-2D-09 | Diver reads as human streamline sprite (stations + skin pixels; mesh-deformed concept art) | `tests/e2e/2d-user-stories.mjs` |

@@ -16,6 +16,8 @@ export {
   drawDiver,
   idleAmp,
   frameFocus,
+  loadDiverSprites,
+  spritesReady,
 } from "./diver.js";
 
 export {

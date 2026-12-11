@@ -337,7 +337,14 @@ async function main() {
   await page.goto(`http://127.0.0.1:${PORT}/2d/?e2e=1`, {
     waitUntil: "networkidle",
   });
-  await page.waitForFunction(() => window.__depth2d && typeof window.__depth2d.freeze === "function");
+  await page.waitForFunction(
+    () =>
+      window.__depth2d &&
+      typeof window.__depth2d.freeze === "function" &&
+      window.__depth2d.ready?.() === true,
+    null,
+    { timeout: 20000 }
+  );
   await settle(page);
 
   const manifest = {
