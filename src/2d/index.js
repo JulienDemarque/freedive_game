@@ -1,0 +1,45 @@
+/** 2D side-view prototype barrel. */
+
+export {
+  forwardFromPitch,
+  stepPitch2d,
+  stepPhysics2d,
+  freefallAssistY2d,
+  isUnderwater2d,
+} from "./physics2d.js";
+
+export {
+  BODY_LEN_M,
+  STATIONS,
+  buildCenterline,
+  lateralAt,
+  drawDiver,
+  idleAmp,
+} from "./diver.js";
+
+export {
+  createWorld2d,
+  updateWorld2d,
+  drawWorld2d,
+  drawScreenVeil,
+  drawNearForeground,
+  PARALLAX,
+  parallaxShift,
+} from "./world.js";
+
+export {
+  PX_PER_M,
+  createCamera2d,
+  updateCamera2d,
+  applyCameraTransform,
+  viewBounds,
+  titleCameraY,
+} from "./camera2d.js";
+
+export {
+  createJuice2d,
+  addCrestJuice,
+  updateJuice2d,
+  shakeOffset,
+  drawJuice2d,
+} from "./juice.js";

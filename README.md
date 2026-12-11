@@ -11,6 +11,7 @@ Phone-first freedive game: Laya-like steer + thrust, Slice 2 physiology, Slice 3
 | `src/core/` | Core/platform (FG-12) — input, buoyancy, breath/MDR, camera, HUD |
 | `src/atmosphere/` | Slice 3 (FG-5) — fog/light/seabed/kelp/snow/audio |
 | `src/character/` | Monofin / human diver — CC0 body GLB + Depth monofin + dolphin kick |
+| `src/2d/` + `2d/` | Side-view Canvas2D prototype (`/2d/`) — reuses kick-math + core physiology |
 | `assets/character/` | Embedded character assets (CC0 male base + license) |
 | `game.js` | Thin bootstrap / wiring |
 | `tests/` | Pure helper unit tests (vitest) |
@@ -30,7 +31,7 @@ See `OWNERSHIP.md`.
 npm run serve
 ```
 
-Open `http://127.0.0.1:8765/`.
+Open `http://127.0.0.1:8765/` (3D) or `http://127.0.0.1:8765/2d/` (2D side view).
 
 ## Controls
 
