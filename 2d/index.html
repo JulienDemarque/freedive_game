@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en" data-build="depth-2d-sideview">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#031018" />
+  <title>Depth 2D — Freedive</title>
+  <meta name="depth-build" content="2d-sideview" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Figtree:wght@450;600;700&family=Syne:wght@700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body class="mode-2d">
+  <div id="app">
+    <canvas id="c"></canvas>
+    <div id="atmosphere-veil" aria-hidden="true"></div>
+    <div id="kick-flash" aria-hidden="true"></div>
+
+    <div id="hud">
+      <div id="top-bar">
+        <div id="meters" aria-label="Breath and urge">
+          <div id="breath-meter" class="meter meter-primary" aria-label="Breath">
+            <span class="meter-label">Breath</span>
+            <div class="meter-track"><div id="o2-fill" class="meter-fill o2"></div></div>
+          </div>
+          <div id="urge-meter" class="meter meter-secondary" aria-label="Urge to breathe">
+            <span class="meter-label">Urge</span>
+            <div class="meter-track"><div id="co2-fill" class="meter-fill co2"></div></div>
+          </div>
+        </div>
+        <div id="right-readouts">
+          <div id="depth-readout" aria-label="Depth">
+            <span id="depth-m">0.0</span><span class="unit">m</span>
+          </div>
+          <div id="hr-readout" aria-label="Heart rate feel">
+            <span id="hr-pulse" class="hr-pulse"></span>
+            <span id="hr-bpm">72</span><span class="unit">bpm</span>
+          </div>
+          <div id="speed-readout" class="hidden-until-play">
+            <span id="speed-ms">0.0</span><span class="unit">m/s</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="hint" class="panel panel-title">
+        <p class="eyebrow">Freedive · 2D</p>
+        <p class="brand">Depth</p>
+        <p class="sub">Side view. Aim. Kick. Surface before Breath runs out.</p>
+        <button id="start-btn" type="button">Dive</button>
+        <p class="mode-switch"><a href="../">Open 3D version</a></p>
+      </div>
+
+      <div id="fail" class="panel panel-fail hidden">
+        <p class="eyebrow">Surface missed</p>
+        <p class="brand">Blackout</p>
+        <p id="fail-copy" class="sub">Breath hit zero before the surface.</p>
+        <p class="stat">Max <span id="fail-depth">0</span> m</p>
+        <button id="retry-btn" type="button">Try again</button>
+      </div>
+
+      <div id="coach" class="hidden" aria-live="polite"></div>
+      <div id="touch-hint" class="hidden">Left: aim · Right: kick</div>
+
+      <div id="controls" class="hidden" aria-hidden="true">
+        <div id="stick-zone" class="control-zone">
+          <div id="stick-base"><div id="stick-knob"></div></div>
+          <span class="control-label">Aim</span>
+        </div>
+        <div id="thrust-zone" class="control-zone">
+          <div id="thrust-track"><div id="thrust-fill"></div></div>
+          <span class="control-label">Kick</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

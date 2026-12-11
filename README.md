@@ -11,6 +11,7 @@ Phone-first freedive game: Laya-like steer + thrust, Slice 2 physiology, Slice 3
 | `src/core/` | Core/platform (FG-12) — input, buoyancy, breath/MDR, camera, HUD |
 | `src/atmosphere/` | Slice 3 (FG-5) — fog/light/seabed/kelp/snow/audio |
 | `src/character/` | Monofin / human diver — CC0 body GLB + Depth monofin + dolphin kick |
+| `src/2d/` + `2d/` | Side-view Canvas2D prototype (`/2d/`) — reuses kick-math + core physiology |
 | `assets/character/` | Embedded character assets (CC0 male base + license) |
 | `game.js` | Thin bootstrap / wiring |
 | `tests/` | Pure helper unit tests (vitest) |
@@ -30,7 +31,7 @@ See `OWNERSHIP.md`.
 npm run serve
 ```
 
-Open `http://127.0.0.1:8765/`.
+Open `http://127.0.0.1:8765/` (3D) or `http://127.0.0.1:8765/2d/` (2D side view).
 
 ## Controls
 
@@ -49,6 +50,16 @@ npm test
 ```
 
 Watch mode: `npm run test:watch`. CI runs on every PR (`.github/workflows/test.yml`).
+
+### 2D e2e snapshots (local)
+
+Phone-viewport Playwright captures for `/2d/` (deterministic seed + frozen clock). Needs a system Chromium (`CHROME_PATH` or `/usr/bin/chromium`). Not in CI — browser install / flake risk.
+
+```bash
+npm run e2e:2d
+```
+
+Writes PNGs + `manifest.json` to [`snapshots/2d/`](snapshots/2d/).
 
 ## Slices
 

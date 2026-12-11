@@ -334,6 +334,23 @@ body.dead #atmosphere-veil {
   animation: brandRise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.mode-switch {
+  margin: 14px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.mode-switch a {
+  color: var(--mist);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(150, 220, 220, 0.28);
+  pointer-events: auto;
+}
+
+.mode-switch a:hover {
+  color: var(--brand);
+}
+
 @keyframes panelIn {
   from { opacity: 0; transform: translate(-50%, calc(-50% + 16px)); filter: blur(5px); }
   to { opacity: 1; transform: translate(-50%, -50%); filter: blur(0); }
