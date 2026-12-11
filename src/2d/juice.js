@@ -4,7 +4,7 @@
  * Trauma shake follows Eiserloh: shake ∝ trauma²; decays in real time.
  */
 
-import { clamp } from "../core/math.js";
+import { clamp } from "../sim/index.js";
 
 /** @returns {{ trauma: number, reduceMotion: boolean, bubbles: {x:number,y:number,vx:number,vy:number,life:number,r:number}[] }} */
 export function createJuice2d() {

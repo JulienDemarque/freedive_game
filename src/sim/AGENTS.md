@@ -1,15 +1,17 @@
-# `src/sim/` — Shared pure core (reserved)
+# `src/sim/` — Shared pure core
 
 **Owner:** Core/sim  
-**Status:** Reserved empty package. Created in **phase 4** by moving pure modules here with re-export shims in old paths. Do not land feature code here until phase 4 starts (after PR #30 merges).
+**Status:** Live (phase 4). Pure modules moved here with deprecated re-export shims in `src/core/` and `src/character/kick-math.js`.
 
-## Will own
+## Owns
 
-Physiology, locomotion math, flow field, fixed clock, seeded RNG, session FSM, save schema. **No DOM, Three, Canvas, or audio.**
+Physiology, locomotion math, physics tunables, kick-math. **No DOM, Three, Canvas, or audio.**
 
-## Public barrel (planned `index.js`)
+Later phases add: flow field, fixed clock, seeded RNG, session FSM, save schema — still in this package.
 
-`math`, `rng`, `clock`, `constants`, `buoyancy`, `breath`, `kick-math`, `flow-field`, `physics`, `session`, `events`, `save-schema`.
+## Public barrel (`index.js`)
+
+`math`, `constants`, `buoyancy`, `breath`, `physics`, `kick-math`.
 
 ## May import
 
@@ -18,4 +20,6 @@ Physiology, locomotion math, flow field, fixed clock, seeded RNG, session FSM, s
 ## Must not import
 
 - Three, DOM, Canvas, audio
-- `src/platform/**`, `src/character/**`, `src/atmosphere/**`, `src/2d/**`, `game.js`
+- `src/platform/**`, `src/character/**`, `src/atmosphere/**`, `src/2d/**`, bootstraps
+
+Shims in `src/core/` and `src/character/kick-math.js` re-export these for one release — prefer this package.

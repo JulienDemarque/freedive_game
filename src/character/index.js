@@ -1,4 +1,7 @@
-/** Character package — human GLB (CC0) + Depth monofin + dolphin-kick. */
+/**
+ * Character package — human GLB (CC0) + Depth monofin + dolphin-kick pose.
+ * Kick-math re-exports below come from a deprecated shim → prefer `src/sim/`.
+ */
 export { createMonofinDiver, createDiver } from "./diver.js";
 export {
   createHumanMonofinDiver,

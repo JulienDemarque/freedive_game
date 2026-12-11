@@ -4,25 +4,24 @@
 
 ## Owns
 
-Today’s mixed core: pure buoyancy / breath / math / physics tunables **and** browser glue (input, HUD DOM, OTS camera). This folder is the stand-in for future `src/sim/` + `src/platform/` (phases 4–5). Prefer not to grow new view logic here.
+Browser glue: input, HUD DOM, OTS camera. Pure physiology / physics files here are **deprecated shims** → `src/sim/` (phase 4). Prefer not to grow new view logic here; phase 5 splits remaining glue into `src/platform/`.
 
 ## Public barrel (`index.js`)
 
-- Pure: `math`, `constants`, `buoyancy`, `breath`, `physics`
+- Deprecated shims: `math`, `constants`, `buoyancy`, `breath`, `physics` → prefer `src/sim/`
 - Platform-ish: `input`, `camera`, `hud`
 
-Import from `./src/core/index.js` outside this package.
+Import from `./src/core/index.js` outside this package only for input/camera/HUD; use `src/sim/` for pure math.
 
 ## May import
 
-- Own internals only (no Three in pure modules; camera/HUD may use DOM)
-- Future consumers will import `sim` / `platform` instead
+- Own internals
+- `src/sim/` (shims re-export; camera may use sim helpers via local shims)
+- DOM as needed for HUD/input
 
 ## Must not import
 
 - `src/character/**`
 - `src/atmosphere/**`
 - `src/2d/**` or `2d/**`
-- Foreign package internals
-
-After phase 5, treat imports of `src/core/` as deprecated in favor of `sim` + `platform`.
+- Foreign package internals (except documented sim shim targets)

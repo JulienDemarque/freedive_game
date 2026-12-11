@@ -8,10 +8,11 @@ Phone-first freedive game: Laya-like steer + thrust, Slice 2 physiology, Slice 3
 
 | Path | Owner |
 | --- | --- |
-| `src/core/` | Core/platform (FG-12) — input, buoyancy, breath/MDR, camera, HUD |
+| `src/sim/` | Core/sim — pure buoyancy, breath, math, constants, physics, kick-math |
+| `src/core/` | Core/platform (FG-12) — input, camera, HUD (+ deprecated shims → sim) |
 | `src/atmosphere/` | Slice 3 (FG-5) — fog/light/seabed/kelp/snow/audio |
 | `src/character/` | Monofin / human diver — CC0 body GLB + Depth monofin + dolphin kick |
-| `src/2d/` + `2d/` | Side-view Canvas2D prototype (`/2d/`) — reuses kick-math + core physiology |
+| `src/2d/` + `2d/` | Side-view Canvas2D prototype (`/2d/`) — imports `src/sim/` for physics |
 | `assets/character/` | Embedded character assets (CC0 male base + license) |
 | `assets/vendor/three-0.160.0/` | Vendored Three.js r160 (import maps; CDN is commented fallback only) |
 | `game.js` | Thin bootstrap / wiring |

@@ -15,8 +15,7 @@ import {
   snowNearOpacity,
   snowFarOpacity,
 } from "../atmosphere/helpers.js";
-import { SURFACE_Y, MAX_VISUAL_DEPTH } from "../core/constants.js";
-import { clamp, smoothstep } from "../core/math.js";
+import { SURFACE_Y, MAX_VISUAL_DEPTH, clamp, smoothstep } from "../sim/index.js";
 
 /**
  * Create world render state (particles + seeded silhouette offsets).

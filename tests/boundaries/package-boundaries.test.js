@@ -27,7 +27,7 @@ const ALLOWED = {
   core: new Set(["sim"]),
   character: new Set(["sim"]),
   atmosphere: new Set(["sim"]),
-  // 2d may use sim; until phase 4 also transitional core + character kick-math via allowlist below
+  // 2d may use sim; atmosphere pure helpers via allowlist
   "2d": new Set(["sim", "core", "character", "atmosphere"]),
 };
 
@@ -40,14 +40,13 @@ const DEEP_ALLOWLIST = new Set([
   "atmosphere/flora-math.js",
   "atmosphere/water-surface-math.js",
   "atmosphere/helpers.js",
-  // transitional until kick-math moves to sim
-  "character/kick-math.js",
-  // transitional until buoyancy/breath/constants move to sim
-  "core/buoyancy.js",
-  "core/breath.js",
-  "core/constants.js",
-  "core/math.js",
-  "core/physics.js",
+  // phase-4 re-export shims in core/ + character/kick-math.js → sim modules
+  "sim/math.js",
+  "sim/constants.js",
+  "sim/buoyancy.js",
+  "sim/breath.js",
+  "sim/physics.js",
+  "sim/kick-math.js",
 ]);
 
 const IMPORT_RE =
