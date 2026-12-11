@@ -17,7 +17,7 @@ Phone-first freedive game: Laya-like steer + thrust, Slice 2 physiology, Slice 3
 | `game.js` | Thin bootstrap / wiring |
 | `tests/` | Pure helper unit tests (vitest) |
 
-See `OWNERSHIP.md`.
+See `OWNERSHIP.md`, `.github/CODEOWNERS`, and each package’s `AGENTS.md`. Boundary imports are enforced by `npm run test:boundaries`.
 
 ## Docs
 

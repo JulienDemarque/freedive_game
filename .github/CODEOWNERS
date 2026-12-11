@@ -1,0 +1,30 @@
+# Path → owner (Julien as fallback). Slice labels live in OWNERSHIP.md.
+# Syntax: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Core / sim (incl. transitional src/core and reserved sim + platform)
+/src/sim/ @JulienDemarque
+/src/platform/ @JulienDemarque
+/src/core/ @JulienDemarque
+/src/data/ @JulienDemarque
+
+# Character
+/src/character/ @JulienDemarque
+/assets/character/ @JulienDemarque
+
+# Atmosphere
+/src/atmosphere/ @JulienDemarque
+
+# 2D view (after PR #30)
+/src/2d/ @JulienDemarque
+/2d/ @JulienDemarque
+
+# Bootstrap / visual hot files
+/game.js @JulienDemarque
+/index.html @JulienDemarque
+/style.css @JulienDemarque
+/assets/vendor/ @JulienDemarque
+
+# Ownership meta
+/OWNERSHIP.md @JulienDemarque
+/.github/CODEOWNERS @JulienDemarque
+/.github/PULL_REQUEST_TEMPLATE.md @JulienDemarque
