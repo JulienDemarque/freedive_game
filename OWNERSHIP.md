@@ -1,13 +1,31 @@
-# Parallel file ownership (team kickoff)
+# Parallel file ownership
 
-| Directory / file | Owner | Notes |
+Path-level rules so agents / humans can ship parallel PRs without fighting over hot files. Mirrors the architecture ownership matrix.
+
+| Path | Owner label | Notes |
 | --- | --- | --- |
-| `src/atmosphere/` | **FG-5 Slice 3** | Seabed, kelp, fog/light, snow, audio bed, helpers |
-| `src/character/` | **FG-11 Monofin** | Monofin mesh + dolphin-kick animation |
-| `src/core/` | **FG-12 Core/platform** | Input, buoyancy/physics, breath/MDR, camera, HUD |
-| `src/2d/` + `2d/` | **FG-39 2D side-view** | Canvas2D prototype page; may import core/kick-math/atmosphere helpers only |
-| `game.js` | Thin bootstrap | Import + wire only; avoid rewriting systems |
-| `tests/` | Owner of code under test | Pure helpers required |
-| `index.html` / `style.css` | Shared lightly | Atmosphere may add mute control; core may wire HUD ids; 2D link OK |
+| `src/sim/` | **Core/sim** | Reserved (phase 4+). Pure physiology / locomotion / clock / RNG. Highest care; tests mandatory. |
+| `src/platform/` | **Core/sim** | Reserved (phase 5). Input, HUD DOM bind, telemetry, save I/O. HUD ids coordinated with Visual. |
+| `src/core/` | **Core/sim** | Current stand-in for sim + platform until the split. No character / atmosphere / 2d edits. |
+| `src/character/` | **Character** | 3D meshes, bones, kick **pose**. No atmosphere / 2d edits. |
+| `src/atmosphere/` | **Atmosphere** | 3D column look, surface, kelp, audio. No character / 2d edits. |
+| `src/2d/` + `2d/` | **2D view** | Canvas2D presentation (live). Imports sim (or today’s core / kick-math) for physics only. |
+| `style.css` / title chrome | **Visual** | One owner at a time. |
+| `game.js` | **Bootstrap** | Wire-only; feature work goes into packages. |
+| `index.html` | **Bootstrap** / Visual | Import map + shell; coordinate if changing. |
+| `assets/character/` | **Character** | License files travel with GLBs. |
+| `assets/vendor/` | **Bootstrap** | Vendored engines (Three). Do not edit binary/vendor sources in feature PRs. |
+| `src/data/sites/` | **Design/content** or Core | Reserved. Schema changes need sim review. |
+| `tests/` | Owner of code under test | Pure helpers required; update tests in the same PR. |
+| `OWNERSHIP.md` / `.github/CODEOWNERS` | Coordinator | |
 
-**Rule:** PRs touch foreign dirs only for imports. Core stays out of `src/atmosphere/` and `src/character/`. Character stays out of `src/atmosphere/`.
+## Rules that prevent conflicts
+
+1. **Import-only across packages** — no drive-by refactors in foreign dirs.
+2. **Barrels are the API** — import `src/<pkg>/index.js` (or documented pure helpers). Do not reach into another package’s private files.
+3. **Hot-file lock** — if a PR must touch `game.js` / `index.html` / `style.css`, say so in the PR title; prefer stacking after the visual/bootstrap owner merges.
+4. **Sim / core changes are vertical** — math change + unit tests; views adapt in follow-up if signatures break.
+5. **No new god-file** — if a bootstrap grows past ~200 lines of logic, extract to `src/app/` or the owning package.
+6. **Allowed dependency direction** (arrows point toward sim): views → sim; platform → sim; never view ↔ view; never sim → views/platform/DOM/Three.
+
+See each package’s `AGENTS.md` for public exports and forbidden imports. CI enforces boundaries via `npm run test:boundaries`.
