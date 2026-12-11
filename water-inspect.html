@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Depth — water / atmosphere inspect</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #031018; color: #cfe8f0; font: 13px/1.35 Figtree, system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; width: 100% !important; height: 100% !important; }
+    #hud {
+      position: fixed; left: 12px; top: 10px; z-index: 2;
+      background: rgba(0, 12, 18, 0.55); padding: 8px 12px; border-radius: 6px;
+      letter-spacing: 0.03em; pointer-events: none;
+    }
+    #hud strong { color: #e8fff8; }
+  </style>
+  <!-- CDN fallback (only if vendor missing):
+       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./assets/vendor/three-0.160.0/build/three.module.js",
+      "three/addons/": "./assets/vendor/three-0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="hud"><strong>Water inspect</strong> — depth / look for visual QA</div>
+  <script type="module">
+    import * as THREE from "three";
+    import { createAtmosphere } from "./src/atmosphere/index.js";
+
+    const params = new URLSearchParams(location.search);
+    const quality = params.get("quality") || "high";
+    const canvas = document.getElementById("c");
+    const hud = document.getElementById("hud");
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: "high-performance",
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 280);
+
+    const atmosphere = createAtmosphere({
+      scene,
+      renderer,
+      surfaceY: 0,
+      maxVisualDepth: 90,
+      quality,
+    });
+
+    let depth = Number(params.get("depth") || 5);
+    let look = params.get("look") || "ots"; // ots | up | down
+    let time = 0;
+    let last = performance.now();
+    let renderMsAccum = 0;
+    let renderSamples = 0;
+
+    function resize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function placeCamera() {
+      const y = -depth;
+      const world = atmosphere.world;
+      // Looking-up QA: hide column clutter so Snell optics are the subject
+      const clearUp = look === "up";
+      if (world.seabed) world.seabed.visible = !clearUp;
+      if (world.kelpGroup) world.kelpGroup.visible = !clearUp;
+      if (world.fishGroup) world.fishGroup.visible = !clearUp;
+      if (world.depthRingGroup) world.depthRingGroup.visible = !clearUp;
+
+      if (look === "up") {
+        camera.position.set(0, y + 0.35, 0);
+        camera.up.set(0, 0, -1);
+        camera.lookAt(0.35, Math.min(2.5, -y * 0.02 + 1.2), 0.2);
+      } else if (look === "down") {
+        camera.position.set(0, y + 1.2, 3.5);
+        camera.up.set(0, 1, 0);
+        camera.lookAt(0, y - 4, 0);
+      } else {
+        // OTS-ish glance through the column
+        camera.position.set(1.6, y + 1.1, 4.2);
+        camera.up.set(0, 1, 0);
+        camera.lookAt(0, y - 0.4, 0);
+      }
+    }
+
+    function applyPose() {
+      placeCamera();
+      atmosphere.update(depth, { x: 0, y: -depth, z: 0 });
+      hud.innerHTML = `<strong>Water inspect</strong> — ${depth.toFixed(1)} m · look=${look} · quality=${atmosphere.qualityTier} · cost≈${atmosphere.relativeCost}`;
+    }
+
+    function frame(now) {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      time += dt;
+      atmosphere.update(depth, { x: 0, y: -depth, z: 0 });
+      atmosphere.updateFx(dt, time, { x: 0, y: -depth, z: 0 });
+      const t0 = performance.now();
+      renderer.render(scene, camera);
+      renderMsAccum += performance.now() - t0;
+      renderSamples += 1;
+      requestAnimationFrame(frame);
+    }
+
+    applyPose();
+    requestAnimationFrame(frame);
+
+    /** Playwright / visual QA hooks */
+    window.__waterInspect = {
+      ready: () => true,
+      getMeta: () => ({
+        depth,
+        look,
+        quality: atmosphere.qualityTier,
+        relativeCost: atmosphere.relativeCost,
+        budgets: atmosphere.quality,
+      }),
+      setPose({ depth: d, look: l } = {}) {
+        if (d != null) depth = d;
+        if (l != null) look = l;
+        applyPose();
+      },
+      /**
+       * Avg renderer.render() CPU ms over N animation frames.
+       * (Headless vsync wall-clock is not meaningful; this is the draw cost.)
+       */
+      async measureFrameMs(n = 45) {
+        renderMsAccum = 0;
+        renderSamples = 0;
+        await new Promise((r) => {
+          let left = n;
+          const tick = () => {
+            left -= 1;
+            if (left <= 0) r();
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+        return renderMsAccum / Math.max(1, renderSamples);
+      },
+    };
+  </script>
+</body>
+</html>

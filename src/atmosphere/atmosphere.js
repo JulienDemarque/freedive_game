@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { updateKelpForest } from "./flora.js";
+import { detectQualityTier, qualityBudgets, qualityRelativeCost } from "./quality.js";
 import { createWorld } from "./world.js";
 import {
   abyssGlowScale,
@@ -26,6 +27,7 @@ import {
 /**
  * FG-5 / Slice 3 — fog/light/color + world FX orchestration.
  * Character mesh/animation lives under src/character/ (monofin) — do not edit here.
+ * Quality tier (Ultra-Water-inspired phone profile) lives in quality.js.
  */
 
 function driftSnow(pts, dt, rise, drift, time) {
@@ -52,11 +54,14 @@ function driftSnow(pts, dt, rise, drift, time) {
  *   surfaceY?: number,
  *   maxVisualDepth?: number,
  *   turbidity?: number,
+ *   quality?: import('./quality.js').QualityTier,
  * }} opts
  */
 export function createAtmosphere(opts) {
   const { scene, renderer, surfaceY = 0, maxVisualDepth = 90 } = opts;
   let turbidity = clampTurbidity(opts.turbidity ?? 0);
+  const tier = opts.quality || detectQualityTier();
+  const budgets = qualityBudgets(tier);
 
   const shallowFog = fogColorAtDepth(0, turbidity);
   renderer.setClearColor(shallowFog.hex, 1);
@@ -81,12 +86,13 @@ export function createAtmosphere(opts) {
   scene.add(abyssGlow);
 
   renderer.toneMappingExposure = exposureAtDepth(0);
-  // Phone budget from water-surface-gaming.md — hard-cap DPR at 1
+  // Ultra-Water mobile idea: lower resolution on low tier; hard-cap DPR
   if (typeof window !== "undefined") {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
+    const dpr = Math.min(window.devicePixelRatio || 1, budgets.pixelRatioCap);
+    renderer.setPixelRatio(dpr);
   }
 
-  const world = createWorld({ scene, surfaceY });
+  const world = createWorld({ scene, surfaceY, quality: budgets });
 
   function setTurbidity(value) {
     turbidity = clampTurbidity(value);
@@ -149,6 +155,7 @@ export function createAtmosphere(opts) {
       causMat.uniforms.uOpacity.value = 0.36 * cFade;
       causMat.uniforms.uContrast.value = THREE.MathUtils.lerp(1, 0.45, Math.min(1, depth / 22));
       causMat.uniforms.uTint.value.setHex(depth < 10 ? 0xc8fff8 : 0x88c8e0);
+      if (causMat.uniforms.uDepth) causMat.uniforms.uDepth.value = depth;
     } else {
       world.causticPlane.material.opacity = 0.36 * cFade;
     }
@@ -175,9 +182,21 @@ export function createAtmosphere(opts) {
     const msFade = midShaftFade(depth, turbidity);
     for (const shaft of world.shaftGroup.children) {
       const fade = shaft.userData.mid ? msFade : sFade;
-      shaft.material.opacity = shaft.userData.baseOpacity * fade;
+      const mat = shaft.material;
+      const base = shaft.userData.baseOpacity * fade;
+      if (mat?.uniforms) {
+        mat.uniforms.uOpacity.value = base;
+        mat.uniforms.uDepth.value = depth;
+        mat.uniforms.uTint.value.setHex(
+          shaft.userData.mid ? tint.hex : shaftTintAtDepth(Math.min(depth, 8), turbidity).hex
+        );
+      } else if (mat) {
+        mat.opacity = base;
+        mat.color.setHex(
+          shaft.userData.mid ? tint.hex : shaftTintAtDepth(Math.min(depth, 8), turbidity).hex
+        );
+      }
       shaft.visible = fade > 0.015;
-      shaft.material.color.setHex(shaft.userData.mid ? tint.hex : shaftTintAtDepth(Math.min(depth, 8), turbidity).hex);
     }
 
     for (const critter of world.fishGroup.children) {
@@ -220,6 +239,7 @@ export function createAtmosphere(opts) {
       const u = shaft.userData;
       shaft.rotation.z = Math.sin(time * u.sway + u.phase) * (u.mid ? 0.035 : 0.055);
       shaft.position.x += Math.sin(time * 0.12 + u.phase) * dt * 0.05;
+      if (shaft.material?.uniforms?.uTime) shaft.material.uniforms.uTime.value = time;
     }
     updateKelpForest(world.kelpGroup, time, dt, diverPos);
     for (const critter of world.fishGroup.children) {
@@ -256,6 +276,9 @@ export function createAtmosphere(opts) {
     world,
     setTurbidity,
     getTurbidity: () => turbidity,
+    quality: budgets,
+    qualityTier: tier,
+    relativeCost: qualityRelativeCost(tier),
     lights: { hemi, sun, deepFill, shaftLight, midGlow, abyssGlow },
   };
 }

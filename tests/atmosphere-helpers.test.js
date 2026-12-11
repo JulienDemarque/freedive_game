@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   OPTICS,
+  absorptionTransmittance,
   abyssGlowScale,
   audioFilterHz,
   audioVolumeAtDepth,
@@ -32,6 +33,11 @@ import {
   WATER_IOR,
   gerstnerSteepnessSum,
 } from "../src/atmosphere/water-surface-math.js";
+import {
+  detectQualityTier,
+  qualityBudgets,
+  qualityRelativeCost,
+} from "../src/atmosphere/quality.js";
 
 describe("depthFactor", () => {
   it("is 0 at surface and rises sub-linearly", () => {
@@ -65,6 +71,14 @@ describe("spectral Kd grade", () => {
     expect(OPTICS.KD_R).toBeCloseTo(0.28, 5);
     expect(OPTICS.KD_G).toBeCloseTo(0.045, 5);
     expect(OPTICS.KD_B).toBeCloseTo(0.018, 5);
+  });
+
+  it("exposes Ultra-Water clear absorption + kills red faster than blue", () => {
+    expect(OPTICS.ABSORB_R).toBeGreaterThan(OPTICS.ABSORB_G);
+    expect(OPTICS.ABSORB_G).toBeGreaterThan(OPTICS.ABSORB_B);
+    const a = absorptionTransmittance(10);
+    expect(a.tR).toBeLessThan(a.tB);
+    expect(a.tB).toBeGreaterThan(0.5);
   });
 
   it("kills red monotonically and faster than blue", () => {
@@ -128,12 +142,13 @@ describe("fogDensityAtDepth", () => {
 });
 
 describe("shaft / caustic fades", () => {
-  it("surface shafts die by twilight; mid shafts peak dim near 22 m", () => {
+  it("surface shafts die by twilight; mid shafts still present near 15–22 m", () => {
     expect(shaftFade(2)).toBeGreaterThan(0.7);
     expect(shaftFade(22)).toBeLessThan(0.08);
-    expect(midShaftFade(22)).toBeGreaterThan(midShaftFade(5));
-    expect(midShaftFade(22)).toBeGreaterThan(midShaftFade(40));
-    expect(midShaftFade(22)).toBeLessThanOrEqual(0.35);
+    expect(midShaftFade(18)).toBeGreaterThan(midShaftFade(5));
+    expect(midShaftFade(18)).toBeGreaterThan(midShaftFade(40));
+    expect(midShaftFade(15)).toBeGreaterThan(0.2);
+    expect(midShaftFade(18)).toBeLessThanOrEqual(0.45);
   });
 
   it("caustics residual to ~25 m, gone deep", () => {
@@ -182,6 +197,36 @@ describe("phone-safe water surface (Gerstner / Snell constants)", () => {
 
   it("etendue boost n² ≈ 1.78 for underside sky disc", () => {
     expect(WATER_IOR * WATER_IOR).toBeCloseTo(1.777, 2);
+  });
+});
+
+describe("quality tier budgets (Ultra-Water-inspired phone profile)", () => {
+  it("honors ?quality= and ?mobile / ?desktop flags", () => {
+    expect(detectQualityTier({ search: "?quality=low" })).toBe("low");
+    expect(detectQualityTier({ search: "?quality=medium" })).toBe("medium");
+    expect(detectQualityTier({ search: "?desktop" })).toBe("high");
+    expect(detectQualityTier({ search: "?mobile" })).toBe("low");
+  });
+
+  it("cuts segments / shafts / snow on low vs high", () => {
+    const hi = qualityBudgets("high");
+    const lo = qualityBudgets("low");
+    expect(lo.surfaceSegments).toBeLessThan(hi.surfaceSegments);
+    expect(lo.shallowShafts).toBeLessThan(hi.shallowShafts);
+    expect(lo.snowNear).toBeLessThan(hi.snowNear);
+    expect(lo.glitter).toBe(false);
+    expect(hi.glitter).toBe(true);
+    expect(lo.pixelRatioCap).toBeLessThanOrEqual(hi.pixelRatioCap);
+  });
+
+  it("reports lower relative cost on low tier", () => {
+    expect(qualityRelativeCost("low")).toBeLessThan(qualityRelativeCost("high"));
+    expect(qualityRelativeCost("medium")).toBeLessThan(qualityRelativeCost("high"));
+  });
+
+  it("keeps low-tier Gerstner count within phone-safe 3–6", () => {
+    expect(qualityBudgets("low").gerstnerWaves).toBeGreaterThanOrEqual(3);
+    expect(qualityBudgets("low").gerstnerWaves).toBeLessThanOrEqual(6);
   });
 });
 
