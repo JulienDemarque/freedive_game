@@ -7,11 +7,16 @@
  * Deterministic: freezes sim clock + reseeds world (seed=7, time=2.5)
  * via window.__depth2d.freeze(). Writes PNG + manifest to snapshots/2d/.
  *
+ * Shot set:
+ *   - 8 full-body frames (head→fin with margin): title, surface, shallow-kick,
+ *     mid-dive, deep, look-up, kick-crest, kick-upbeat
+ *   - 2 close-ups for kick detail: close-crest, close-upbeat
+ *
  * Requires a system Chromium (same as scripts/capture-2d.mjs).
  * Kept local — not wired into CI (browser install / flake risk).
  */
 import { createServer } from "node:http";
-import { mkdir, writeFile, copyFile } from "node:fs/promises";
+import { mkdir, writeFile, copyFile, readdir, unlink } from "node:fs/promises";
 import { createReadStream, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,6 +84,14 @@ async function findChrome() {
   return null;
 }
 
+/** Shared kick phases for crest / upbeat pairs. */
+const CREST_PHASE = Math.PI * 0.5 + TIP_LAG;
+const UPBEAT_PHASE = Math.PI * 1.5 + TIP_LAG;
+
+/**
+ * Full-body zooms stay near 1.0 so head→fin fits with margin.
+ * Close-ups use ~1.85 for kick-detail only.
+ */
 /** @type {{ name: string, setup: (page: import('playwright-core').Page) => Promise<void> }[]} */
 const SHOTS = [
   {
@@ -100,11 +113,12 @@ const SHOTS = [
           window.__depth2d.freeze({ seed, time });
           window.__depth2d.setPose({
             depth: 1.2,
-            pitch: 0.25,
+            pitch: 0.28,
             phase: 0.9,
             thrust: 0.2,
-            amp: 0.12,
-            zoom: 1.28,
+            amp: 0.08,
+            frame: "full",
+            zoom: 1.0,
           });
         },
         { seed: SEED, time: TIME }
@@ -119,11 +133,12 @@ const SHOTS = [
           window.__depth2d.freeze({ seed, time });
           window.__depth2d.setPose({
             depth: 5,
-            pitch: 0.55,
+            pitch: 0.72,
             phase: 1.2,
             thrust: 1,
-            amp: 0.35,
-            zoom: 1.22,
+            amp: 0.22,
+            frame: "full",
+            zoom: 1.0,
           });
         },
         { seed: SEED, time: TIME }
@@ -138,11 +153,12 @@ const SHOTS = [
           window.__depth2d.freeze({ seed, time });
           window.__depth2d.setPose({
             depth: 25,
-            pitch: 0.7,
+            pitch: 0.75,
             phase: 2.4,
             thrust: 0.7,
-            amp: 0.28,
-            zoom: 1.1,
+            amp: 0.2,
+            frame: "full",
+            zoom: 1.0,
           });
         },
         { seed: SEED, time: TIME }
@@ -157,11 +173,12 @@ const SHOTS = [
           window.__depth2d.freeze({ seed, time });
           window.__depth2d.setPose({
             depth: 55,
-            pitch: 0.45,
+            pitch: 0.7,
             phase: 3.1,
             thrust: 0.3,
-            amp: 0.14,
-            zoom: 1.2,
+            amp: 0.1,
+            frame: "full",
+            zoom: 1.0,
           });
         },
         { seed: SEED, time: TIME }
@@ -176,11 +193,12 @@ const SHOTS = [
           window.__depth2d.freeze({ seed, time });
           window.__depth2d.setPose({
             depth: 10,
-            pitch: -0.65,
+            pitch: -0.55,
             phase: 0.8,
             thrust: 0.45,
-            amp: 0.2,
-            zoom: 1.18,
+            amp: 0.14,
+            frame: "full",
+            zoom: 1.0,
           });
         },
         { seed: SEED, time: TIME }
@@ -191,18 +209,19 @@ const SHOTS = [
     name: "kick-crest",
     setup: async (page) => {
       await page.evaluate(
-        ({ seed, time, tipLag }) => {
+        ({ seed, time, phase }) => {
           window.__depth2d.freeze({ seed, time });
           window.__depth2d.setPose({
             depth: 7,
-            pitch: 0.4,
-            phase: Math.PI * 0.5 + tipLag,
+            pitch: 0.7,
+            phase,
             thrust: 1,
-            amp: 0.45,
-            zoom: 1.45,
+            amp: 0.24,
+            frame: "full",
+            zoom: 1.0,
           });
         },
-        { seed: SEED, time: TIME, tipLag: TIP_LAG }
+        { seed: SEED, time: TIME, phase: CREST_PHASE }
       );
     },
   },
@@ -210,25 +229,65 @@ const SHOTS = [
     name: "kick-upbeat",
     setup: async (page) => {
       await page.evaluate(
-        ({ seed, time, tipLag }) => {
+        ({ seed, time, phase }) => {
           window.__depth2d.freeze({ seed, time });
           window.__depth2d.setPose({
             depth: 7,
-            pitch: 0.4,
-            phase: Math.PI * 1.5 + tipLag,
+            pitch: 0.7,
+            phase,
             thrust: 1,
-            amp: 0.45,
-            zoom: 1.45,
+            amp: 0.24,
+            frame: "full",
+            zoom: 1.0,
           });
         },
-        { seed: SEED, time: TIME, tipLag: TIP_LAG }
+        { seed: SEED, time: TIME, phase: UPBEAT_PHASE }
+      );
+    },
+  },
+  {
+    name: "close-crest",
+    setup: async (page) => {
+      await page.evaluate(
+        ({ seed, time, phase }) => {
+          window.__depth2d.freeze({ seed, time });
+          window.__depth2d.setPose({
+            depth: 7,
+            pitch: 0.45,
+            phase,
+            thrust: 1,
+            amp: 0.34,
+            frame: "close",
+            zoom: 1.28,
+          });
+        },
+        { seed: SEED, time: TIME, phase: CREST_PHASE }
+      );
+    },
+  },
+  {
+    name: "close-upbeat",
+    setup: async (page) => {
+      await page.evaluate(
+        ({ seed, time, phase }) => {
+          window.__depth2d.freeze({ seed, time });
+          window.__depth2d.setPose({
+            depth: 7,
+            pitch: 0.45,
+            phase,
+            thrust: 1,
+            amp: 0.34,
+            frame: "close",
+            zoom: 1.28,
+          });
+        },
+        { seed: SEED, time: TIME, phase: UPBEAT_PHASE }
       );
     },
   },
 ];
 
 async function settle(page) {
-  // Two animation frames after pose so canvas paints the frozen state
   await page.evaluate(
     () =>
       new Promise((resolve) => {
@@ -237,10 +296,21 @@ async function settle(page) {
   );
 }
 
+async function clearPngDir(dir) {
+  if (!existsSync(dir)) return;
+  const files = await readdir(dir);
+  for (const f of files) {
+    if (f.endsWith(".png")) await unlink(path.join(dir, f));
+  }
+}
+
 async function main() {
   await mkdir(OUT, { recursive: true });
   const copyMedia = process.env.E2E_2D_SKIP_MEDIA_COPY !== "1";
   if (copyMedia) await mkdir(MEDIA_COPY, { recursive: true });
+  // Drop stale PNGs so renamed/removed shots don't linger in media/
+  await clearPngDir(OUT);
+  if (copyMedia) await clearPngDir(MEDIA_COPY);
 
   const executablePath = await findChrome();
   if (!executablePath) {
@@ -260,7 +330,6 @@ async function main() {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
-    // Stable fonts / reduced motion for determinism
     colorScheme: "dark",
     reducedMotion: "reduce",
   });
@@ -275,6 +344,19 @@ async function main() {
     seed: SEED,
     time: TIME,
     viewport: { width: 390, height: 844, deviceScaleFactor: 2 },
+    framing: {
+      fullBody: [
+        "title",
+        "surface",
+        "shallow-kick",
+        "mid-dive",
+        "deep",
+        "look-up",
+        "kick-crest",
+        "kick-upbeat",
+      ],
+      closeUps: ["close-crest", "close-upbeat"],
+    },
     shots: [],
   };
 

@@ -15,6 +15,7 @@ export {
   lateralAt,
   drawDiver,
   idleAmp,
+  frameFocus,
 } from "./diver.js";
 
 export {
@@ -31,8 +32,11 @@ export {
 
 export {
   PX_PER_M,
+  ZOOM_FULL,
+  ZOOM_CLOSE,
   createCamera2d,
   updateCamera2d,
+  frameCameraOnDiver,
   applyCameraTransform,
   viewBounds,
   titleCameraY,

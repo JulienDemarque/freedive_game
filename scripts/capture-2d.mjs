@@ -151,11 +151,12 @@ const SHOTS = [
       await page.evaluate(() => {
         window.__depth2d.setPose({
           depth: 7,
-          pitch: 0.35,
+          pitch: 0.45,
           phase: Math.PI * 0.5 + 2.513,
           thrust: 1,
-          amp: 0.42,
-          zoom: 1.85,
+          amp: 0.34,
+          frame: "close",
+          zoom: 1.28,
         });
       });
     },
@@ -166,11 +167,12 @@ const SHOTS = [
       await page.evaluate(() => {
         window.__depth2d.setPose({
           depth: 7,
-          pitch: 0.35,
+          pitch: 0.45,
           phase: Math.PI * 1.5 + 2.513,
           thrust: 1,
-          amp: 0.42,
-          zoom: 1.85,
+          amp: 0.34,
+          frame: "close",
+          zoom: 1.28,
         });
       });
     },

@@ -14,6 +14,7 @@ import {
   drawNearForeground,
   createCamera2d,
   updateCamera2d,
+  frameCameraOnDiver,
   applyCameraTransform,
   viewBounds,
   stepPitch2d,
@@ -483,7 +484,11 @@ window.__depth2d = {
   unfreeze() {
     frozen = false;
   },
-  setPose({ depth, pitch, phase, thrust, amp, x, zoom, playing } = {}) {
+  /**
+   * @param {{ frame?: "full"|"close", zoom?: number }} [opts]
+   *   frame "full" (default) — head→fin tip with margin; "close" — kick detail.
+   */
+  setPose({ depth, pitch, phase, thrust, amp, x, zoom, frame, playing } = {}) {
     if (playing !== false && !state.playing) resetDive();
     if (frozen) {
       // resetDive re-shows coach/hint — keep e2e frames clean
@@ -508,13 +513,13 @@ window.__depth2d = {
     }
     state.vx = Math.cos(state.pitch) * 1.1;
     state.vy = -Math.sin(state.pitch) * 1.1;
-    cam.shakeOx = 0;
-    cam.shakeOy = 0;
-    if (zoom != null) cam.zoom = zoom;
-    // Frame mid-body so the monofin stays on-screen when zoomed in
-    const mid = 0.9;
-    cam.x = state.x + Math.cos(state.pitch) * mid;
-    cam.y = state.y - Math.sin(state.pitch) * mid;
+    const mode = frame === "close" ? "close" : "full";
+    frameCameraOnDiver(
+      cam,
+      { x: state.x, y: state.y, pitch: state.pitch },
+      mode,
+      zoom
+    );
     focusWorld2d(world, state.x, state.y);
   },
   /** Title-screen pose without starting a dive. */
@@ -538,9 +543,7 @@ window.__depth2d = {
     state.amp = 0.06;
     state.vx = 0;
     state.vy = 0;
-    cam.x = 0;
-    cam.y = -0.9;
-    cam.zoom = 1;
+    frameCameraOnDiver(cam, { x: state.x, y: state.y, pitch: state.pitch }, "full", 0.92);
   },
 };
 
