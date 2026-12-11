@@ -3,6 +3,12 @@ export { createAtmosphere } from "./atmosphere.js";
 export { createWorld } from "./world.js";
 export { createAudioBed } from "./audio-bed.js";
 export { createWaterSurface, createProceduralCaustics } from "./water-surface.js";
+export { createLightShaft } from "./light-shafts.js";
+export {
+  detectQualityTier,
+  qualityBudgets,
+  qualityRelativeCost,
+} from "./quality.js";
 export {
   createKelpForest,
   createKelpBladeGeometry,

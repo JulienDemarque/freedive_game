@@ -30,7 +30,29 @@ export const OPTICS = {
   KD_G: 0.045,
   KD_B: 0.018,
   C_BEAM: 0.055,
+  /**
+   * Ultra-Water "clear" absorption (linear RGB / m) — look reference for
+   * depth colour falloff; Depth still grades fog via KD_* above.
+   * @see https://github.com/IanCadle/Ultra-Water (MIT)
+   */
+  ABSORB_R: 0.4,
+  ABSORB_G: 0.062,
+  ABSORB_B: 0.032,
 };
+
+/**
+ * Beer–Lambert RGB transmittance using Ultra-Water-style absorption.
+ * Used for shaft/caustic tint lean; fog stays on Jerlov KD_*.
+ * @returns {{ tR: number, tG: number, tB: number }}
+ */
+export function absorptionTransmittance(depth) {
+  const z = Math.max(0, depth);
+  return {
+    tR: Math.exp(-OPTICS.ABSORB_R * z),
+    tG: Math.exp(-OPTICS.ABSORB_G * z),
+    tB: Math.exp(-OPTICS.ABSORB_B * z),
+  };
+}
 
 /** Beer–Lambert transmittance */
 export function transmission(kd, z) {
@@ -185,9 +207,10 @@ export function shaftFade(depth, turbidity = 0) {
  * @param {number} [turbidity=0]
  */
 export function midShaftFade(depth, turbidity = 0) {
-  const envelope = clamp(1 - Math.abs(depth - 22) / 16, 0, 1);
+  // Wider / slightly brighter mid beams so ~15 m still reads shafts (Ultra-Water presence)
+  const envelope = clamp(1 - Math.abs(depth - 18) / 18, 0, 1);
   const turbBoost = 1 + 0.8 * clamp(turbidity, 0, 1);
-  return envelope * 0.35 * turbBoost;
+  return envelope * 0.42 * turbBoost;
 }
 
 /** Soft residual caustics through ~25 m (gone by ~28). Turbidity softens contrast. */

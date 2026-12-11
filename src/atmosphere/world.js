@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import { createKelpForest } from "./flora.js";
+import { createLightShaft } from "./light-shafts.js";
+import { qualityBudgets } from "./quality.js";
 import { createProceduralCaustics, createWaterSurface } from "./water-surface.js";
 
 /**
  * FG-5 / Slice 3 — ocean column environment (not the diver).
  * Surface = Gerstner + Snell/Fresnel shader (see water-surface.js).
+ * Mesh counts / segments follow qualityBudgets (Ultra-Water-style phone profile).
  */
 
 function makeGradientTexture() {
@@ -74,15 +77,26 @@ function makeSnow(count, size, opacity, color, spreadXZ, depthSpan) {
   return pts;
 }
 
-/** @param {{ scene: import('three').Scene, surfaceY?: number }} opts */
+/**
+ * @param {{
+ *   scene: import('three').Scene,
+ *   surfaceY?: number,
+ *   quality?: import('./quality.js').QualityTier | ReturnType<typeof qualityBudgets>,
+ * }} opts
+ */
 export function createWorld(opts) {
   const { scene, surfaceY = 0 } = opts;
+  const budgets =
+    opts.quality && typeof opts.quality === "object" && "surfaceSegments" in opts.quality
+      ? opts.quality
+      : qualityBudgets(opts.quality || "high");
+  const qNorm = budgets.tier === "low" ? 0.25 : budgets.tier === "medium" ? 0.6 : 1;
 
   const waterGroup = new THREE.Group();
   scene.add(waterGroup);
 
   const column = new THREE.Mesh(
-    new THREE.CylinderGeometry(34, 44, 140, 64, 1, true),
+    new THREE.CylinderGeometry(34, 44, 140, budgets.tier === "low" ? 32 : 64, 1, true),
     new THREE.MeshBasicMaterial({
       map: makeGradientTexture(),
       side: THREE.BackSide,
@@ -92,12 +106,20 @@ export function createWorld(opts) {
   column.position.y = -66;
   waterGroup.add(column);
 
-  // Gerstner + Snell/Fresnel surface (replaces flat disc + MeshBasic Snell placeholders)
-  const waterSurface = createWaterSurface({ surfaceY, size: 80, segments: 72 });
+  const waterSurface = createWaterSurface({
+    surfaceY,
+    size: 140,
+    segments: budgets.surfaceSegments,
+    waveCount: budgets.gerstnerWaves,
+    glitter: budgets.glitter,
+    chromaticFringe: budgets.chromaticFringe,
+    cloudOctaves: budgets.cloudOctaves,
+    undersideCaustics: budgets.undersideCaustics,
+    quality: qNorm,
+  });
   const surface = waterSurface.mesh;
   scene.add(surface);
 
-  // Halo fully demoted — rim glitter + chromatic fringe live in the surface shader
   const surfaceHalo = new THREE.Mesh(
     new THREE.RingGeometry(10, 22, 40),
     new THREE.MeshBasicMaterial({
@@ -114,18 +136,21 @@ export function createWorld(opts) {
   surfaceHalo.visible = false;
   scene.add(surfaceHalo);
 
-  // Procedural interference caustics (Rank 3a) — keep depth fades in atmosphere.update
-  const proceduralCaustics = createProceduralCaustics({ size: 60 });
+  const proceduralCaustics = createProceduralCaustics({
+    size: 60,
+    loops: budgets.causticLoops,
+    quality: qNorm,
+  });
   const causticPlane = proceduralCaustics.mesh;
   scene.add(causticPlane);
 
   const causticGroup = new THREE.Group();
   scene.add(causticGroup);
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < budgets.causticDiscs; i++) {
     const r = 0.9 + Math.random() * 3.2;
-    const deepish = i > 14;
+    const deepish = i > budgets.causticDiscs * 0.65;
     const disc = new THREE.Mesh(
-      new THREE.CircleGeometry(r, 22),
+      new THREE.CircleGeometry(r, budgets.tier === "low" ? 12 : 22),
       new THREE.MeshBasicMaterial({
         color: deepish ? 0x88c8e0 : 0xe0fff8,
         transparent: true,
@@ -152,52 +177,37 @@ export function createWorld(opts) {
 
   const shaftGroup = new THREE.Group();
   scene.add(shaftGroup);
-  function addShaft({ h, topR, botR, y, spread, opacity, color, mid }) {
-    const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(topR, botR, h, 10, 1, true),
-      new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-      })
-    );
-    shaft.position.set((Math.random() - 0.5) * spread, y, (Math.random() - 0.5) * spread);
-    shaft.userData = {
-      baseOpacity: opacity,
-      sway: 0.05 + Math.random() * 0.1,
-      phase: Math.random() * Math.PI * 2,
-      mid: !!mid,
-    };
-    shaftGroup.add(shaft);
-  }
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < budgets.shallowShafts; i++) {
     const h = 14 + Math.random() * 24;
-    addShaft({
+    const shaft = createLightShaft({
       h,
       topR: 0.07 + Math.random() * 0.14,
       botR: 1.1 + Math.random() * 1.8,
       y: -h * 0.38,
-      spread: 18,
       opacity: 0.05 + Math.random() * 0.045,
       color: 0xe8fff8,
       mid: false,
+      quality: qNorm,
     });
+    shaft.position.x = (Math.random() - 0.5) * 18;
+    shaft.position.z = (Math.random() - 0.5) * 18;
+    shaftGroup.add(shaft);
   }
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < budgets.midShafts; i++) {
     const h = 10 + Math.random() * 14;
-    addShaft({
+    const shaft = createLightShaft({
       h,
       topR: 0.05,
       botR: 0.65 + Math.random() * 0.85,
       y: -18 - Math.random() * 14 - h * 0.3,
-      spread: 14,
       opacity: 0.018 + Math.random() * 0.016,
       color: 0x6ab0c8,
       mid: true,
+      quality: qNorm,
     });
+    shaft.position.x = (Math.random() - 0.5) * 14;
+    shaft.position.z = (Math.random() - 0.5) * 14;
+    shaftGroup.add(shaft);
   }
 
   const seabed = new THREE.Group();
@@ -227,8 +237,9 @@ export function createWorld(opts) {
     flatShading: true,
   });
 
-  seabed.add(makeTerrainDisk(54, 72, 3.2, -90, deepBedMat));
-  seabed.add(makeTerrainDisk(28, 48, 2.4, -38, bedMat));
+  const bedSeg = budgets.tier === "low" ? 40 : 72;
+  seabed.add(makeTerrainDisk(54, bedSeg, 3.2, -90, deepBedMat));
+  seabed.add(makeTerrainDisk(28, Math.max(24, bedSeg - 24), 2.4, -38, bedMat));
   const reef = new THREE.Mesh(
     new THREE.IcosahedronGeometry(9, 1),
     new THREE.MeshStandardMaterial({
@@ -242,8 +253,9 @@ export function createWorld(opts) {
   reef.scale.set(1.6, 0.55, 1.35);
   seabed.add(reef);
 
-  for (let i = 0; i < 48; i++) {
-    const deep = i > 28;
+  const rockCount = budgets.tier === "low" ? 28 : budgets.tier === "medium" ? 38 : 48;
+  for (let i = 0; i < rockCount; i++) {
+    const deep = i > rockCount * 0.58;
     const rock = new THREE.Mesh(
       new THREE.DodecahedronGeometry(0.7 + Math.random() * 2.8, 0),
       deep ? deepBedMat : bedMat
@@ -260,8 +272,9 @@ export function createWorld(opts) {
     seabed.add(rock);
   }
 
-  for (let i = 0; i < 28; i++) {
-    const deep = i > 16;
+  const coralCount = budgets.tier === "low" ? 14 : budgets.tier === "medium" ? 22 : 28;
+  for (let i = 0; i < coralCount; i++) {
+    const deep = i > coralCount * 0.55;
     const blob = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.35 + Math.random() * 0.7, 0),
       deep ? abyssCoralMat : coralMat
@@ -277,13 +290,16 @@ export function createWorld(opts) {
     seabed.add(blob);
   }
 
-  // Solid 3D kelp / algae (flora.js) — no plane-sprite fronds
   const { kelpGroup } = createKelpForest({ scene });
+  if (budgets.kelpScale < 0.99) {
+    kelpGroup.scale.setScalar(budgets.kelpScale);
+  }
 
   const fishGroup = new THREE.Group();
   scene.add(fishGroup);
-  for (let i = 0; i < 22; i++) {
-    const deep = i > 14;
+  const fishCount = budgets.tier === "low" ? 12 : 22;
+  for (let i = 0; i < fishCount; i++) {
+    const deep = i > fishCount * 0.65;
     const fish = new THREE.Mesh(
       new THREE.ConeGeometry(0.14 + Math.random() * 0.1, 0.55 + Math.random() * 0.35, 5),
       new THREE.MeshBasicMaterial({
@@ -309,7 +325,8 @@ export function createWorld(opts) {
     };
     fishGroup.add(fish);
   }
-  for (let i = 0; i < 8; i++) {
+  const jellyCount = budgets.tier === "low" ? 4 : 8;
+  for (let i = 0; i < jellyCount; i++) {
     const jelly = new THREE.Group();
     const bell = new THREE.Mesh(
       new THREE.SphereGeometry(0.35 + Math.random() * 0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
@@ -345,8 +362,8 @@ export function createWorld(opts) {
     fishGroup.add(jelly);
   }
 
-  const snowNear = makeSnow(900, 0.09, 0.55, 0xe8fff8, 42, 95);
-  const snowFar = makeSnow(700, 0.045, 0.28, 0xa8d0d8, 56, 100);
+  const snowNear = makeSnow(budgets.snowNear, 0.09, 0.55, 0xe8fff8, 42, 95);
+  const snowFar = makeSnow(budgets.snowFar, 0.045, 0.28, 0xa8d0d8, 56, 100);
   scene.add(snowNear);
   scene.add(snowFar);
 
@@ -361,7 +378,7 @@ export function createWorld(opts) {
     { d: 70, opacity: 0.05, color: 0x1a3860 },
   ]) {
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(12 + band.d * 0.05, 0.04, 8, 56),
+      new THREE.TorusGeometry(12 + band.d * 0.05, 0.04, 8, budgets.tier === "low" ? 32 : 56),
       new THREE.MeshBasicMaterial({ color: band.color, transparent: true, opacity: band.opacity })
     );
     ring.rotation.x = Math.PI / 2;
@@ -373,7 +390,6 @@ export function createWorld(opts) {
     surface,
     surfaceMaterial: waterSurface.material,
     surfaceHalo,
-    // Legacy placeholders removed — Snell/Fresnel lives on surfaceMaterial
     snellWindow: null,
     snellBlanket: null,
     causticPlane,
@@ -387,5 +403,6 @@ export function createWorld(opts) {
     snowNear,
     snowFar,
     depthRingGroup,
+    quality: budgets,
   };
 }

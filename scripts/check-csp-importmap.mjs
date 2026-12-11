@@ -20,6 +20,7 @@ const HTML_FILES = [
   "kick-preview.html",
   "feet-preview.html",
   "pose-preview.html",
+  "water-inspect.html",
 ];
 
 function importMapBody(html) {

@@ -9,7 +9,8 @@
 ## Public barrel (`index.js`)
 
 - `createAtmosphere`, `createWorld`, `createAudioBed`
-- `createWaterSurface`, `createProceduralCaustics`
+- `createWaterSurface`, `createProceduralCaustics`, `createLightShaft`
+- Quality: `detectQualityTier`, `qualityBudgets`, `qualityRelativeCost`
 - Flora: `createKelpForest`, `updateKelpForest`, `FLORA_BUDGET`, …
 - Pure helpers: Gerstner / IOR constants, depth-identity helpers (`helpers.js` re-export)
 
