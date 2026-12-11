@@ -5,7 +5,7 @@ import {
   buildCenterline,
   lateralAt,
 } from "../src/2d/diver.js";
-import { undulationSample, TIP_LAG, HIPS_LAG } from "../src/character/kick-math.js";
+import { undulationSample, TIP_LAG, HIPS_LAG } from "../src/sim/kick-math.js";
 
 describe("buildCenterline", () => {
   it("keeps hand/fingertip station nearly fixed vs chest wave", () => {

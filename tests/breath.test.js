@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HR_MDR_FLOOR, HR_SURFACE } from "../src/core/constants.js";
-import { heartRateTarget, mdrLevel, stepBreath } from "../src/core/breath.js";
+import { HR_MDR_FLOOR, HR_SURFACE } from "../src/sim/constants.js";
+import { heartRateTarget, mdrLevel, stepBreath } from "../src/sim/breath.js";
 
 describe("mdrLevel", () => {
   it("is near 0 at shallow short dives", () => {

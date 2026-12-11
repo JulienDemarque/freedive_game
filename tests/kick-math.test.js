@@ -26,7 +26,7 @@ import {
   sustainAccel,
   thrustScale,
   undulationSample,
-} from "../src/character/kick-math.js";
+} from "../src/sim/kick-math.js";
 
 /** Full-cycle Hz from phase rate (rad/s). */
 function cadenceHz(thrust, speed) {

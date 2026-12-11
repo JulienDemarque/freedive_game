@@ -2,8 +2,7 @@
  * Side-view camera: follow diver in world meters, expose view AABB.
  */
 
-import { damp, clamp } from "../core/math.js";
-import { SURFACE_Y } from "../core/constants.js";
+import { damp, clamp, SURFACE_Y } from "../sim/index.js";
 import { BODY_LEN_M } from "./diver.js";
 
 /**

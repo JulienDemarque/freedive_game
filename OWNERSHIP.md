@@ -4,12 +4,12 @@ Path-level rules so agents / humans can ship parallel PRs without fighting over 
 
 | Path | Owner label | Notes |
 | --- | --- | --- |
-| `src/sim/` | **Core/sim** | Reserved (phase 4+). Pure physiology / locomotion / clock / RNG. Highest care; tests mandatory. |
+| `src/sim/` | **Core/sim** | Live (phase 4). Pure physiology / locomotion / kick-math. Prefer this over shims. Highest care; tests mandatory. |
 | `src/platform/` | **Core/sim** | Reserved (phase 5). Input, HUD DOM bind, telemetry, save I/O. HUD ids coordinated with Visual. |
-| `src/core/` | **Core/sim** | Current stand-in for sim + platform until the split. No character / atmosphere / 2d edits. |
-| `src/character/` | **Character** | 3D meshes, bones, kick **pose**. No atmosphere / 2d edits. |
+| `src/core/` | **Core/sim** | Input, camera, HUD; pure modules are **deprecated shims** → `src/sim/`. No character / atmosphere / 2d edits. |
+| `src/character/` | **Character** | 3D meshes, bones, kick **pose**. `kick-math.js` is a deprecated shim → `src/sim/`. No atmosphere / 2d edits. |
 | `src/atmosphere/` | **Atmosphere** | 3D column look, surface, kelp, audio. No character / 2d edits. |
-| `src/2d/` + `2d/` | **2D view** | Canvas2D presentation (live). Imports sim (or today’s core / kick-math) for physics only. |
+| `src/2d/` + `2d/` | **2D view** | Canvas2D presentation (live). Import `src/sim/` for physics (not core/character internals). |
 | `style.css` / title chrome | **Visual** | One owner at a time. |
 | `game.js` | **Bootstrap** | Wire-only; feature work goes into packages. |
 | `index.html` | **Bootstrap** / Visual | Import map + shell; coordinate if changing. |

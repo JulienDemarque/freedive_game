@@ -8,14 +8,15 @@ import {
   softCapSpeed,
   advanceKickPhase,
   kickAmplitude,
-} from "../character/kick-math.js";
-import {
   buoyancyAt,
   dragMulAt,
   freefallBlend,
-} from "../core/buoyancy.js";
-import { DRAG, MAX_VISUAL_DEPTH, STEER_RATE, SURFACE_Y } from "../core/constants.js";
-import { clamp } from "../core/math.js";
+  DRAG,
+  MAX_VISUAL_DEPTH,
+  STEER_RATE,
+  SURFACE_Y,
+  clamp,
+} from "../sim/index.js";
 
 /** Pitch > 0 → nose down. Facing +X when pitch = 0. */
 export function forwardFromPitch(pitch) {

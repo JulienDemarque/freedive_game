@@ -6,8 +6,7 @@
  * wave amplitude grows toward the tip. No kinked waist, no tan arm stroke.
  */
 
-import { undulationSample, UNDULATION } from "../character/kick-math.js";
-import { lerp } from "../core/math.js";
+import { undulationSample, UNDULATION, lerp } from "../sim/index.js";
 
 /** Body length in world meters (nose → fin tip). */
 export const BODY_LEN_M = 1.85;

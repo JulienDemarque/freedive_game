@@ -5,7 +5,7 @@ import {
   stepPhysics2d,
   isUnderwater2d,
 } from "../src/2d/physics2d.js";
-import { CRUISE_SPEED, MAX_SPEED } from "../src/character/kick-math.js";
+import { CRUISE_SPEED, MAX_SPEED } from "../src/sim/kick-math.js";
 
 describe("forwardFromPitch", () => {
   it("faces +X at pitch 0", () => {

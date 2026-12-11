@@ -6,7 +6,7 @@ import {
   FREEFALL_DEPTH,
   RV_DEPTH_M,
   RV_FRACTION,
-} from "../src/core/constants.js";
+} from "../src/sim/constants.js";
 import {
   absolutePressureAta,
   buoyancyAt,
@@ -15,7 +15,7 @@ import {
   lungVolumeRatio,
   residualVolumeDepthM,
   thrustScaleAt,
-} from "../src/core/buoyancy.js";
+} from "../src/sim/buoyancy.js";
 
 describe("freefallBlend", () => {
   it("is ~0 shallow and ramps through the free-fall band", () => {
