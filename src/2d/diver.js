@@ -1,44 +1,57 @@
 /**
- * Crisp vector 2D freediver — streamline + monofin, kick-math undulation.
- * Local space: +X along body (head → fin), +Y ventral for the traveling wave.
+ * Crisp vector 2D freediver — human streamline + monofin, kick-math undulation.
+ * Local space: +X along body (fingertips → fin tip), +Y ventral for the traveling wave.
  *
- * Visual rule: one continuous dark tube, mostly straight through the torso;
- * wave amplitude grows toward the tip. No kinked waist, no tan arm stroke.
+ * Phone-scale human read (not a tube): stacked hands + fingertips forward, skin head
+ * with mask tucked between thick forward arms, wide shoulders/chest, pinched waist,
+ * hips, two separate legs into the foot pocket. Skin breaks the dark suit.
  */
 
 import { undulationSample, UNDULATION, lerp } from "../sim/index.js";
 
-/** Body length in world meters (nose → fin tip). */
+/** Body length in world meters (fingertips → fin tip). */
 export const BODY_LEN_M = 1.85;
 
 export const STATIONS = Object.freeze({
-  nose: 0.0,
-  head: 0.05,
-  chest: 0.12,
-  waist: 0.26,
-  hips: 0.36,
-  hands: 0.42,
-  knees: 0.55,
-  ankles: 0.72,
-  pocket: 0.8,
-  midFin: 0.9,
+  fingertips: 0.0,
+  hands: 0.05,
+  head: 0.12,
+  shoulders: 0.2,
+  chest: 0.26,
+  waist: 0.36,
+  hips: 0.45,
+  knees: 0.58,
+  ankles: 0.7,
+  pocket: 0.78,
+  midFin: 0.89,
   finTip: 1.0,
 });
 
-/** Smooth width envelope (meters half-width) — no step jumps that kink the silhouette. */
+const SKIN = "#e8c9a4";
+const SKIN_SHADOW = "#c49a72";
+const SUIT_HI = "#2a6a78";
+const SUIT_MID = "#0e2c38";
+const SUIT_LO = "#061418";
+const SUIT_ARM = "#3a7a88";
+const SUIT_ARM_EDGE = "rgba(230, 250, 245, 0.55)";
+
+/**
+ * Exaggerated human width envelope for phone readability.
+ * Shoulders clearly widest; waist pinched; legs taper into pocket.
+ */
 const WIDTH_KEYS = [
-  [0.0, 0.026],
-  [0.04, 0.078],
-  [0.1, 0.1],
-  [0.2, 0.098],
-  [0.32, 0.088],
-  [0.42, 0.076],
-  [0.55, 0.062],
-  [0.68, 0.05],
-  [0.76, 0.046],
-  [0.82, 0.055],
-  [0.9, 0.135],
-  [1.0, 0.018],
+  [0.0, 0.02],
+  [0.05, 0.038],
+  [0.12, 0.065],
+  [0.2, 0.165], // shoulders — widest human cue
+  [0.26, 0.14], // chest
+  [0.36, 0.05], // hard waist pinch (must read at close zoom)
+  [0.45, 0.118], // hips
+  [0.58, 0.082],
+  [0.7, 0.052],
+  [0.78, 0.06],
+  [0.89, 0.15],
+  [1.0, 0.02],
 ];
 
 function widthAt(s) {
@@ -48,7 +61,6 @@ function widthAt(s) {
     const [s2, w2] = WIDTH_KEYS[i];
     if (s <= s2) {
       const t = (s - s1) / Math.max(1e-6, s2 - s1);
-      // Smoothstep so outline doesn't crease at key stations
       const u = t * t * (3 - 2 * t);
       return lerp(w1, w2, u);
     }
@@ -56,24 +68,22 @@ function widthAt(s) {
   return WIDTH_KEYS[WIDTH_KEYS.length - 1][1];
 }
 
-/**
- * Centerline: torso lateral gain kept tiny; caudal stations carry the wave.
- */
 export function buildCenterline(phase, amp, bodyLen = BODY_LEN_M) {
   const u = undulationSample(phase, amp);
-  const torso = bodyLen * 0.12;
-  const caudal = bodyLen * 0.48;
+  const torso = bodyLen * 0.14;
+  const caudal = bodyLen * 0.5;
   const offsets = {
-    [STATIONS.nose]: u.chestX * torso * 0.02,
-    [STATIONS.head]: u.chestX * torso * 0.04,
-    [STATIONS.chest]: u.chestX * torso * 0.2,
-    [STATIONS.waist]: lerp(u.chestX, u.hipsX, 0.25) * torso * 0.45,
-    [STATIONS.hips]: u.hipsX * torso * 0.85,
-    [STATIONS.hands]: u.chestX * torso * 0.03,
-    [STATIONS.knees]: u.hipsX * torso * 0.35 + u.legsX * caudal * 0.55,
-    [STATIONS.ankles]: u.legsX * caudal * 0.85,
-    [STATIONS.pocket]: (u.legsX * 0.3 + u.monofinX) * caudal,
-    [STATIONS.midFin]: (u.legsX * 0.1 + u.midX) * caudal,
+    [STATIONS.fingertips]: u.chestX * torso * 0.02 + u.armX * torso * 0.05,
+    [STATIONS.hands]: u.chestX * torso * 0.03 + u.armX * torso * 0.07,
+    [STATIONS.head]: u.chestX * torso * 0.08,
+    [STATIONS.shoulders]: u.chestX * torso * 0.2 + u.shoulderShift * torso * 0.35,
+    [STATIONS.chest]: u.chestX * torso * 0.3,
+    [STATIONS.waist]: lerp(u.chestX, u.hipsX, 0.3) * torso * 0.55,
+    [STATIONS.hips]: u.hipsX * torso * 0.95,
+    [STATIONS.knees]: u.hipsX * torso * 0.3 + u.legsX * caudal * 0.55,
+    [STATIONS.ankles]: u.legsX * caudal * 0.9,
+    [STATIONS.pocket]: (u.legsX * 0.35 + u.monofinX) * caudal,
+    [STATIONS.midFin]: (u.legsX * 0.12 + u.midX) * caudal,
     [STATIONS.finTip]: u.tipX * caudal,
   };
 
@@ -107,133 +117,346 @@ function pointAt(centerline, sFrac, bodyLen = BODY_LEN_M) {
   return { x: sFrac * bodyLen, y: lateralAt(centerline, sFrac) };
 }
 
-/**
- * Draw a smooth closed outline along the centerline from s0→s1.
- */
-function outlineTube(ctx, cl, bodyLen, s0, s1, samples, widthScale = 1) {
+function outlineBand(ctx, cl, bodyLen, s0, s1, samples, widthFn) {
   ctx.beginPath();
   for (let i = 0; i <= samples; i++) {
     const s = lerp(s0, s1, i / samples);
     const p = pointAt(cl, s, bodyLen);
-    const w = widthAt(s) * widthScale;
+    const w = widthFn(s);
     if (i === 0) ctx.moveTo(p.x, p.y - w);
     else ctx.lineTo(p.x, p.y - w);
   }
   for (let i = samples; i >= 0; i--) {
     const s = lerp(s0, s1, i / samples);
     const p = pointAt(cl, s, bodyLen);
-    const w = widthAt(s) * widthScale;
+    const w = widthFn(s);
     ctx.lineTo(p.x, p.y + w);
   }
   ctx.closePath();
+}
+
+function fillSuitGradient(ctx, bodyLen, x0, x1) {
+  const g = ctx.createLinearGradient(bodyLen * x0, -0.2, bodyLen * x1, 0.2);
+  g.addColorStop(0, SUIT_HI);
+  g.addColorStop(0.45, SUIT_MID);
+  g.addColorStop(1, SUIT_LO);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(6, 22, 30, 0.6)";
+  ctx.lineWidth = 0.014;
+  ctx.stroke();
 }
 
 export function drawDiver(ctx, diver) {
   const { x, y, pitch, phase, amp } = diver;
   const bodyLen = BODY_LEN_M;
   const cl = buildCenterline(phase, amp, bodyLen);
+  const sample = cl.find((p) => p.s === STATIONS.chest) || cl[0];
 
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-pitch);
 
-  // Fin blade first (under), then one continuous tube through the pocket —
-  // avoids a 3-piece slab (body | pocket | blade).
   drawMonofinBlade(ctx, cl, bodyLen);
+  drawTorso(ctx, cl, bodyLen);
+  drawTwoLegs(ctx, cl, bodyLen);
+  drawFootPocket(ctx, cl, bodyLen);
+  drawArmsForward(ctx, cl, bodyLen, sample);
+  drawHeadAndMask(ctx, cl, bodyLen);
+  drawHandsForward(ctx, cl, bodyLen);
+  drawSuitPanels(ctx, cl, bodyLen);
 
-  outlineTube(ctx, cl, bodyLen, 0.0, 0.82, 56, 1);
-  const suit = ctx.createLinearGradient(0, -0.14, bodyLen * 0.6, 0.14);
-  suit.addColorStop(0, "#1a3c48");
-  suit.addColorStop(0.45, "#0b222c");
-  suit.addColorStop(1, "#143038");
-  ctx.fillStyle = suit;
-  ctx.fill();
-  ctx.strokeStyle = "rgba(20, 36, 44, 0.45)";
-  ctx.lineWidth = 0.012;
-  ctx.stroke();
+  ctx.restore();
+}
 
-  // Quiet dorsal seam
+/** Torso only — neck to hips — so legs can read as separate limbs. */
+function drawTorso(ctx, cl, bodyLen) {
+  outlineBand(
+    ctx,
+    cl,
+    bodyLen,
+    STATIONS.shoulders - 0.02,
+    STATIONS.hips + 0.02,
+    36,
+    (s) => widthAt(s)
+  );
+  fillSuitGradient(ctx, bodyLen, 0.18, 0.5);
+}
+
+/** Two distinct thigh→shin volumes that meet at the pocket (breaks the tube). */
+function drawTwoLegs(ctx, cl, bodyLen) {
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    // Outer edge hips → ankles
+    for (let i = 0; i <= 16; i++) {
+      const s = lerp(STATIONS.hips, STATIONS.ankles, i / 16);
+      const p = pointAt(cl, s, bodyLen);
+      const half = widthAt(s);
+      const outer = half * 0.98;
+      const yy = p.y + side * outer;
+      if (i === 0) ctx.moveTo(p.x, yy);
+      else ctx.lineTo(p.x, yy);
+    }
+    // Into pocket outer
+    const pocket = pointAt(cl, STATIONS.pocket, bodyLen);
+    ctx.lineTo(pocket.x + 0.01, pocket.y + side * widthAt(STATIONS.pocket) * 0.9);
+    // Inner edge back — wider cleft so two legs read at close zoom
+    for (let i = 16; i >= 0; i--) {
+      const s = lerp(STATIONS.hips, STATIONS.ankles, i / 16);
+      const p = pointAt(cl, s, bodyLen);
+      const half = widthAt(s);
+      const cleft = lerp(0.028, 0.01, i / 16);
+      const inner = Math.max(cleft, half * 0.05);
+      const yy = p.y + side * inner;
+      ctx.lineTo(p.x, yy);
+    }
+    ctx.closePath();
+    fillSuitGradient(ctx, bodyLen, 0.45, 0.75);
+
+    // Bright medial seam so two legs are obvious
+    ctx.beginPath();
+    for (let i = 0; i <= 14; i++) {
+      const s = lerp(STATIONS.hips + 0.02, STATIONS.ankles, i / 14);
+      const p = pointAt(cl, s, bodyLen);
+      const half = widthAt(s);
+      const yy = p.y + side * Math.max(0.02, half * 0.16);
+      if (i === 0) ctx.moveTo(p.x, yy);
+      else ctx.lineTo(p.x, yy);
+    }
+    ctx.strokeStyle = "rgba(180, 240, 230, 0.55)";
+    ctx.lineWidth = 0.013;
+    ctx.stroke();
+  }
+
+  // Dark cleft between thighs (negative space cue)
   ctx.beginPath();
-  for (let i = 0; i <= 24; i++) {
-    const s = lerp(0.06, 0.78, i / 24);
+  for (let i = 0; i <= 12; i++) {
+    const s = lerp(STATIONS.hips + 0.015, STATIONS.knees + 0.04, i / 12);
     const p = pointAt(cl, s, bodyLen);
     if (i === 0) ctx.moveTo(p.x, p.y);
     else ctx.lineTo(p.x, p.y);
   }
-  ctx.strokeStyle = "rgba(90, 160, 150, 0.14)";
-  ctx.lineWidth = 0.006;
+  ctx.strokeStyle = "rgba(2, 10, 14, 0.55)";
+  ctx.lineWidth = 0.022;
+  ctx.lineCap = "round";
   ctx.stroke();
-
-  drawArmRidge(ctx, cl, bodyLen);
-  drawHead(ctx, cl, bodyLen);
-
-  // Soft specular along dorsal edge
-  ctx.beginPath();
-  for (let i = 0; i <= 40; i++) {
-    const s = (i / 40) * 0.72;
-    const p = pointAt(cl, s, bodyLen);
-    const w = widthAt(s);
-    if (i === 0) ctx.moveTo(p.x, p.y - w * 0.72);
-    else ctx.lineTo(p.x, p.y - w * 0.72);
-  }
-  ctx.strokeStyle = "rgba(220, 245, 240, 0.22)";
-  ctx.lineWidth = 0.01;
-  ctx.stroke();
-
-  ctx.restore();
 }
 
-function drawHead(ctx, cl, bodyLen) {
-  // Tube already forms the hood — only paint mask glass so the neck never kinks
+function drawFootPocket(ctx, cl, bodyLen) {
+  const ankle = pointAt(cl, STATIONS.ankles, bodyLen);
+  const pocket = pointAt(cl, STATIONS.pocket, bodyLen);
+  ctx.beginPath();
+  ctx.moveTo(ankle.x - 0.01, ankle.y - widthAt(STATIONS.ankles));
+  ctx.lineTo(pocket.x + 0.03, pocket.y - widthAt(STATIONS.pocket) * 1.15);
+  ctx.lineTo(pocket.x + 0.03, pocket.y + widthAt(STATIONS.pocket) * 1.15);
+  ctx.lineTo(ankle.x - 0.01, ankle.y + widthAt(STATIONS.ankles));
+  ctx.closePath();
+  ctx.fillStyle = "#040c10";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(60, 130, 140, 0.5)";
+  ctx.lineWidth = 0.01;
+  ctx.stroke();
+}
+
+/**
+ * Thick arms past the head — lighter suit + bright edge so they don't melt into torso.
+ */
+function drawArmsForward(ctx, cl, bodyLen, sample) {
+  const shift = (sample?.shoulderShift ?? 0) * bodyLen * 0.15;
+  const armWave = (sample?.armX ?? 0) * bodyLen * 0.08;
+  const shoulder = pointAt(cl, STATIONS.shoulders, bodyLen);
+  const head = pointAt(cl, STATIONS.head, bodyLen);
+  const hands = pointAt(cl, STATIONS.hands, bodyLen);
+  const sW = widthAt(STATIONS.shoulders);
+
+  for (const side of [-1, 1]) {
+    const outerRoot = side * (sW * 0.92);
+    const innerRoot = side * (sW * 0.38);
+    // Leave a visible air gap beside the skull
+    const headClear = widthAt(STATIONS.head) + 0.055;
+    const wristHalf = 0.038;
+
+    ctx.beginPath();
+    ctx.moveTo(shoulder.x + 0.02 + shift * 0.1, shoulder.y + outerRoot);
+    ctx.lineTo(shoulder.x - 0.01 + shift * 0.1, shoulder.y + innerRoot);
+    // Inner edge past head toward wrists (gap from skull)
+    ctx.quadraticCurveTo(
+      head.x + 0.01,
+      head.y + side * headClear,
+      hands.x + 0.04,
+      hands.y + side * wristHalf * 0.55
+    );
+    // Wrist tip
+    ctx.lineTo(hands.x - 0.01, hands.y + side * wristHalf);
+    // Outer edge back — thick sleeve
+    ctx.quadraticCurveTo(
+      head.x - 0.04,
+      head.y + side * (headClear + 0.055),
+      shoulder.x + 0.02 + shift * 0.1 + armWave * side * 0.05,
+      shoulder.y + outerRoot
+    );
+    ctx.closePath();
+
+    const ag = ctx.createLinearGradient(shoulder.x, shoulder.y + side * 0.1, hands.x, hands.y);
+    ag.addColorStop(0, SUIT_ARM);
+    ag.addColorStop(0.7, "#2a5a68");
+    ag.addColorStop(1, "#1a3a48");
+    ctx.fillStyle = ag;
+    ctx.fill();
+    ctx.strokeStyle = SUIT_ARM_EDGE;
+    ctx.lineWidth = 0.014;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(4, 16, 22, 0.65)";
+    ctx.lineWidth = 0.01;
+    ctx.stroke();
+  }
+}
+
+function drawHandsForward(ctx, cl, bodyLen) {
+  const hands = pointAt(cl, STATIONS.hands, bodyLen);
+  const tips = pointAt(cl, STATIONS.fingertips, bodyLen);
+
+  // Large stacked hands — must read at ~phone DPR
+  ctx.beginPath();
+  ctx.ellipse(hands.x + 0.012, hands.y, 0.085, 0.055, 0, 0, Math.PI * 2);
+  ctx.fillStyle = SKIN;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(50, 32, 22, 0.55)";
+  ctx.lineWidth = 0.012;
+  ctx.stroke();
+
+  // Slight second-hand offset
+  ctx.beginPath();
+  ctx.ellipse(hands.x + 0.005, hands.y + 0.012, 0.07, 0.04, 0.15, 0, Math.PI * 2);
+  ctx.fillStyle = SKIN_SHADOW;
+  ctx.fill();
+
+  // Fingertips pointing forward (toward smaller x)
+  ctx.beginPath();
+  ctx.moveTo(tips.x - 0.02, tips.y);
+  ctx.lineTo(hands.x - 0.02, hands.y - 0.048);
+  ctx.lineTo(hands.x - 0.02, hands.y + 0.048);
+  ctx.closePath();
+  ctx.fillStyle = SKIN;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(50, 32, 22, 0.45)";
+  ctx.lineWidth = 0.008;
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(70, 45, 30, 0.45)";
+  ctx.lineWidth = 0.007;
+  for (const dy of [-0.022, -0.007, 0.007, 0.022]) {
+    ctx.beginPath();
+    ctx.moveTo(hands.x - 0.03, hands.y + dy);
+    ctx.lineTo(tips.x - 0.005, tips.y + dy * 0.3);
+    ctx.stroke();
+  }
+}
+
+function drawHeadAndMask(ctx, cl, bodyLen) {
   const head = pointAt(cl, STATIONS.head, bodyLen);
   ctx.save();
   ctx.translate(head.x, head.y);
+
+  // Large skull between the sleeves
   ctx.beginPath();
-  ctx.ellipse(0.048, -0.006, 0.036, 0.024, -0.08, 0, Math.PI * 2);
-  const glass = ctx.createLinearGradient(0.03, -0.028, 0.08, 0.02);
-  glass.addColorStop(0, "rgba(180, 225, 235, 0.75)");
-  glass.addColorStop(0.5, "rgba(40, 95, 115, 0.65)");
-  glass.addColorStop(1, "rgba(10, 35, 50, 0.8)");
+  ctx.ellipse(0.008, 0, 0.095, 0.088, 0, 0, Math.PI * 2);
+  ctx.fillStyle = SKIN;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(50, 32, 22, 0.5)";
+  ctx.lineWidth = 0.013;
+  ctx.stroke();
+
+  // Suit hood fringe at the nape
+  ctx.beginPath();
+  ctx.ellipse(-0.028, 0.012, 0.068, 0.062, 0.25, Math.PI * 0.65, Math.PI * 1.95);
+  ctx.strokeStyle = SUIT_MID;
+  ctx.lineWidth = 0.032;
+  ctx.lineCap = "round";
+  ctx.stroke();
+
+  // Mask frame — high contrast
+  ctx.beginPath();
+  ctx.ellipse(0.045, -0.012, 0.062, 0.048, -0.12, 0, Math.PI * 2);
+  ctx.fillStyle = "#0a1218";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(200, 230, 220, 0.35)";
+  ctx.lineWidth = 0.008;
+  ctx.stroke();
+
+  // Dual lens
+  ctx.beginPath();
+  ctx.ellipse(0.042, -0.022, 0.032, 0.024, -0.12, 0, Math.PI * 2);
+  ctx.ellipse(0.058, 0.004, 0.03, 0.022, -0.12, 0, Math.PI * 2);
+  const glass = ctx.createLinearGradient(0.02, -0.04, 0.085, 0.03);
+  glass.addColorStop(0, "rgba(230, 250, 255, 0.98)");
+  glass.addColorStop(0.35, "rgba(70, 150, 170, 0.85)");
+  glass.addColorStop(1, "rgba(8, 35, 50, 0.95)");
   ctx.fillStyle = glass;
   ctx.fill();
+
+  // Nose pocket
+  ctx.beginPath();
+  ctx.moveTo(0.09, 0.012);
+  ctx.quadraticCurveTo(0.115, 0.03, 0.082, 0.05);
+  ctx.strokeStyle = "#060c10";
+  ctx.lineWidth = 0.016;
+  ctx.stroke();
+
+  // Strap
+  ctx.beginPath();
+  ctx.moveTo(0.01, -0.055);
+  ctx.quadraticCurveTo(-0.05, -0.02, -0.02, 0.05);
+  ctx.strokeStyle = "rgba(20, 30, 36, 0.7)";
+  ctx.lineWidth = 0.012;
+  ctx.stroke();
+
   ctx.restore();
 }
 
-/** Suit-colored arm ridge — never a separate tan limb. */
-function drawArmRidge(ctx, cl, bodyLen) {
-  const shoulder = pointAt(cl, STATIONS.chest, bodyLen);
-  const hand = pointAt(cl, STATIONS.hands, bodyLen);
-  const sW = widthAt(STATIONS.chest);
-
+function drawSuitPanels(ctx, cl, bodyLen) {
   ctx.beginPath();
-  ctx.moveTo(shoulder.x, shoulder.y + sW * 0.4);
-  ctx.quadraticCurveTo(
-    (shoulder.x + hand.x) * 0.5,
-    (shoulder.y + hand.y) * 0.5 + sW * 0.35,
-    hand.x + 0.02,
-    hand.y + 0.01
-  );
-  ctx.quadraticCurveTo(
-    (shoulder.x + hand.x) * 0.5,
-    (shoulder.y + hand.y) * 0.5 + sW * 0.55,
-    shoulder.x - 0.01,
-    shoulder.y + sW * 0.7
-  );
-  ctx.closePath();
-  ctx.fillStyle = "#0f2830";
-  ctx.fill();
+  for (let i = 0; i <= 18; i++) {
+    const s = lerp(STATIONS.chest, STATIONS.hips + 0.04, i / 18);
+    const p = pointAt(cl, s, bodyLen);
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.strokeStyle = "rgba(160, 230, 215, 0.4)";
+  ctx.lineWidth = 0.01;
+  ctx.stroke();
+
+  const chest = pointAt(cl, STATIONS.chest, bodyLen);
+  const waist = pointAt(cl, STATIONS.waist, bodyLen);
+  ctx.beginPath();
+  ctx.moveTo(chest.x - 0.015, chest.y - widthAt(STATIONS.chest) * 0.58);
+  ctx.lineTo(waist.x, waist.y - widthAt(STATIONS.waist) * 0.7);
+  ctx.strokeStyle = "rgba(200, 240, 230, 0.28)";
+  ctx.lineWidth = 0.008;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(chest.x - 0.015, chest.y + widthAt(STATIONS.chest) * 0.58);
+  ctx.lineTo(waist.x, waist.y + widthAt(STATIONS.waist) * 0.7);
+  ctx.stroke();
+
+  const hip = pointAt(cl, STATIONS.hips, bodyLen);
+  ctx.beginPath();
+  ctx.ellipse(hip.x, hip.y, 0.045, widthAt(STATIONS.hips) * 0.58, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(120, 190, 180, 0.32)";
+  ctx.lineWidth = 0.008;
+  ctx.stroke();
 }
 
-/** Blade only — pocket is part of the body tube so the silhouette stays one piece. */
 function drawMonofinBlade(ctx, cl, bodyLen) {
   const pocket = pointAt(cl, STATIONS.pocket, bodyLen);
   const mid = pointAt(cl, STATIONS.midFin, bodyLen);
   const tip = pointAt(cl, STATIONS.finTip, bodyLen);
+  const ankle = pointAt(cl, STATIONS.ankles, bodyLen);
 
   ctx.beginPath();
-  ctx.moveTo(pocket.x - 0.02, pocket.y - 0.05);
-  ctx.quadraticCurveTo(mid.x + 0.01, mid.y - 0.16, tip.x, tip.y);
-  ctx.quadraticCurveTo(mid.x + 0.01, mid.y + 0.16, pocket.x - 0.02, pocket.y + 0.05);
+  ctx.moveTo(pocket.x - 0.015, pocket.y - 0.058);
+  ctx.quadraticCurveTo(mid.x + 0.01, mid.y - 0.175, tip.x, tip.y);
+  ctx.quadraticCurveTo(mid.x + 0.01, mid.y + 0.175, pocket.x - 0.015, pocket.y + 0.058);
   ctx.closePath();
 
   const blade = ctx.createLinearGradient(pocket.x, pocket.y, tip.x, tip.y);
@@ -243,15 +466,16 @@ function drawMonofinBlade(ctx, cl, bodyLen) {
   blade.addColorStop(1, "#b8fff0");
   ctx.fillStyle = blade;
   ctx.fill();
-  ctx.strokeStyle = "rgba(220, 255, 245, 0.28)";
-  ctx.lineWidth = 0.01;
+  ctx.strokeStyle = "rgba(220, 255, 245, 0.35)";
+  ctx.lineWidth = 0.011;
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.moveTo(pocket.x, pocket.y);
+  ctx.moveTo(ankle.x + 0.015, ankle.y);
+  ctx.lineTo(pocket.x, pocket.y);
   ctx.quadraticCurveTo(mid.x, mid.y, tip.x, tip.y);
-  ctx.strokeStyle = "rgba(8, 36, 44, 0.4)";
-  ctx.lineWidth = 0.014;
+  ctx.strokeStyle = "rgba(8, 36, 44, 0.5)";
+  ctx.lineWidth = 0.018;
   ctx.stroke();
 }
 
@@ -260,7 +484,7 @@ export function idleAmp(time) {
 }
 
 export function frameFocus(mode = "full") {
-  return mode === "close" ? 0.78 : 0.5;
+  return mode === "close" ? 0.68 : 0.5;
 }
 
 export { UNDULATION };
