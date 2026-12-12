@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BODY_LEN_M,
+  DIVER_DRAW_SCALE,
   STATIONS,
   buildCenterline,
   lateralAt,
@@ -56,5 +57,11 @@ describe("buildCenterline", () => {
     const ankle = lateralAt(cl, STATIONS.ankles);
     const pocket = lateralAt(cl, STATIONS.pocket);
     expect(Math.abs(pocket - ankle * 0.35)).toBeLessThan(0.15);
+  });
+
+  it("keeps phone draw scale readable without dominating", () => {
+    expect(DIVER_DRAW_SCALE).toBeGreaterThan(1);
+    expect(DIVER_DRAW_SCALE).toBeLessThanOrEqual(1.2);
+    expect(BODY_LEN_M * DIVER_DRAW_SCALE).toBeLessThan(2.3);
   });
 });

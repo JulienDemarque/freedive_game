@@ -7,10 +7,10 @@ import { BODY_LEN_M } from "./diver.js";
 
 /**
  * Pixels per world meter for full-body phone framing.
- * ~1.85 m body ≈ half a 390px phone width at zoom 1 — bigger than the early
- * prototype, with head→fin margin. Diagonal dives land near ~35–45% height.
+ * ~1.85 m body reads clearly on a 390px phone without dominating the column.
+ * Diagonal dives land near ~35–45% height. Draw scale lives in diver.js.
  */
-export const PX_PER_M = 145;
+export const PX_PER_M = 152;
 
 /** Default zoom for full-body / close-up e2e framing. */
 export const ZOOM_FULL = 1.0;

@@ -35,6 +35,6 @@ When you add a new user story or change user-facing behavior, update this list *
 | US-2D-06 | Surfacing recovers Breath / Urge | `tests/e2e/2d-user-stories.mjs` |
 | US-2D-07 | Blackout shows fail panel | `tests/e2e/2d-user-stories.mjs` |
 | US-2D-08 | Retry after blackout starts a new dive | `tests/e2e/2d-user-stories.mjs` |
-| US-2D-09 | Diver reads as human streamline sprite (stations + skin pixels; mesh-deformed concept art) | `tests/e2e/2d-user-stories.mjs` |
+| US-2D-09 | Diver reads as human streamline sprite (stations + skin pixels; mesh-deformed concept art; soft monofin AA + depth veil) | `tests/e2e/2d-user-stories.mjs` |
 | US-2D-10 | Title screen diver profile (Beginner / Intermediate / Pro) is selectable and persists | `tests/e2e/2d-user-stories.mjs` |
 | US-2D-11 | Water flow field drifts plankton/jellyfish; Flow toggle shows streak viz; diver feels soft current | `tests/e2e/2d-user-stories.mjs` |
