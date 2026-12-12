@@ -900,20 +900,20 @@ window.__depth3d = {
     }
     return out;
   },
-  /** QA: pull jellyfish into a readable cluster near the diver (screen-space). */
+  /** QA: pull a few small jellyfish beside the diver (no giant scale / no cam clip). */
   focusJellies() {
     const group = atmosphere?.world?.fishGroup;
     if (!group || !diver) return 0;
-    // Place beside / slightly ahead of diver in camera-forward frame
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(diver.quaternion);
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(diver.quaternion);
     let n = 0;
     for (const c of group.children) {
       if (c.userData?.kind !== "jelly") continue;
       const u = c.userData;
-      const side = (n % 2 === 0 ? 1 : -1) * (1.4 + (n % 3) * 0.55);
-      const ahead = 1.8 + (n % 3) * 0.7;
-      const up = 0.4 - (n % 4) * 0.55;
+      // Beside diver, slightly ahead — silhouettes against open water, clear of OTS cam
+      const side = (n % 2 === 0 ? 1.15 : -1.35) * (1 + (n % 3) * 0.25);
+      const ahead = 1.1 + (n % 3) * 0.55;
+      const up = 0.55 - (n % 3) * 0.35;
       c.position
         .copy(diver.position)
         .addScaledVector(forward, ahead)
@@ -922,12 +922,16 @@ window.__depth3d = {
       u.baseX = c.position.x;
       u.baseY = c.position.y;
       u.baseZ = c.position.z;
-      if (c.children[0]?.material) {
-        c.children[0].material.opacity = 0.55;
-        c.children[0].material.depthWrite = false;
-      }
-      c.scale.setScalar(1.8);
+      u.orbitId = n;
+      const base = u.baseScale ?? 1;
+      c.scale.setScalar(base);
       c.visible = true;
+      // Keep readable against fog for proof shots
+      for (const child of c.children) {
+        if (child.material && child.material.opacity != null) {
+          child.material.opacity = Math.max(child.material.opacity, 0.35);
+        }
+      }
       n++;
     }
     return n;

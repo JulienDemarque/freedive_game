@@ -16,31 +16,32 @@ export const flow2d = createFlowField();
 
 /**
  * Seed a few procedural jellyfish for the side-view column.
+ * Bell radius ~0.18–0.36 m vs ~1.85 m diver (realistic moon-jelly scale).
  * @param {() => number} rng
  * @param {number} [count]
  */
-export function createJellyfish2d(rng, count = 8) {
+export function createJellyfish2d(rng, count = 6) {
   const jellies = [];
   for (let i = 0; i < count; i++) {
-    const band = i % 4;
+    const band = i % 3;
     const y =
       band === 0
-        ? -(2 + rng() * 8)
+        ? -(3 + rng() * 10)
         : band === 1
-          ? -(12 + rng() * 16)
-          : band === 2
-            ? -(30 + rng() * 28)
-            : -(65 + rng() * 40);
+          ? -(14 + rng() * 18)
+          : -(35 + rng() * 40);
+    const hero = i < 3; // keep a few always near the diver
     jellies.push({
-      x: (rng() - 0.5) * 48,
+      x: (rng() - 0.5) * 40,
       y,
-      // Readable on phone: ~0.55–1.0 m bell
-      r: 0.55 + rng() * 0.45,
+      // Bell radius ~12–20 cm (diameter ~24–40 cm) vs 1.85 m diver
+      r: 0.12 + rng() * 0.08 + (i === 0 ? 0.03 : 0),
       phase: rng() * Math.PI * 2,
       pulseHz: 0.55 + rng() * 0.35,
-      hue: 168 + rng() * 40,
-      tentacles: 5 + Math.floor(rng() * 3),
-      driftBias: 0.03 + rng() * 0.04,
+      hue: 170 + rng() * 28,
+      tentacles: 6 + Math.floor(rng() * 2),
+      driftBias: 0.035 + rng() * 0.03,
+      hero,
     });
   }
   return jellies;
@@ -55,43 +56,47 @@ export function advectSnow2d(snow, dt, time, diverX, rng) {
     const flow = flow2d.sample2D(p.x, p.y, time);
     const layerMul = p.layer === 0 ? 1 : 0.65;
     p.x += flow.vx * dt * layerMul;
-    // Rise + weak vertical flow (particles should still read as marine snow)
     p.y += (p.vy * 0.35 + flow.vy * 0.55) * dt * layerMul;
     if (p.y > 1.2) {
       p.y = -148 - rng() * 8;
       p.x = diverX + (rng() - 0.5) * 52;
     }
-    // Soft wrap horizontally around diver
     if (p.x < diverX - 36) p.x += 72;
     if (p.x > diverX + 36) p.x -= 72;
   }
 }
 
 /**
- * Advect jellyfish: flow + asymmetric pulse jet along +y / slightly up-current.
+ * Advect jellyfish: flow + asymmetric pulse jet.
+ * Hero jellies soft-leash near the diver so they stay readable.
  */
 export function advectJellyfish2d(jellies, dt, time, diverX, diverY, rng) {
   for (const j of jellies) {
     const flow = flow2d.sample2D(j.x, j.y, time);
     const pulse = jellyPulse(time, j.phase, j.pulseHz);
-    // Weak counter-current bias (Rhizostoma-style) so blooms stay readable
     const speed = Math.hypot(flow.vx, flow.vy) + 1e-6;
     const ux = flow.vx / speed;
     const uy = flow.vy / speed;
     const swim = pulse * j.driftBias;
     j.x += (flow.vx - ux * swim * 0.35) * dt;
     j.y += (flow.vy + swim * 0.85 - uy * swim * 0.15) * dt;
-    j.scale = 1 + pulse * 0.12;
+    j.scale = 1 + pulse * 0.1;
 
-    // Keep a few near the diver for readability; respawn distant ones
-    if (Math.abs(j.x - diverX) > 28 || Math.abs(j.y - diverY) > 22) {
-      if (rng() < 0.02) {
-        j.x = diverX + (rng() - 0.5) * 14;
-        j.y = diverY + (rng() - 0.5) * 10 - 2;
-        if (j.y > -0.4) j.y = -1.5 - rng() * 4;
+    if (j.hero) {
+      // Soft spring toward a side slot near the diver
+      const slot = j._slot ?? 0;
+      const tx = diverX + (slot === 0 ? -1.8 : slot === 1 ? 2.1 : 0.4);
+      const ty = diverY + (slot === 0 ? 0.35 : slot === 1 ? -0.55 : 0.9);
+      j.x += (tx - j.x) * Math.min(1, 0.55 * dt);
+      j.y += (ty - j.y) * Math.min(1, 0.55 * dt);
+    } else if (Math.abs(j.x - diverX) > 28 || Math.abs(j.y - diverY) > 22) {
+      if (rng() < 0.015) {
+        j.x = diverX + (rng() - 0.5) * 12;
+        j.y = diverY + (rng() - 0.5) * 8;
+        if (j.y > -0.5) j.y = -1.5 - rng() * 3;
       }
     }
-    if (j.y > 0.2) j.y = -2 - rng() * 3;
+    if (j.y > 0.15) j.y = -1.2 - rng() * 2;
   }
 }
 
@@ -99,69 +104,88 @@ export function advectJellyfish2d(jellies, dt, time, diverX, diverY, rng) {
 export function jellyPulse(time, phase, hz) {
   const cycle = ((time * hz + phase / (Math.PI * 2)) % 1 + 1) % 1;
   if (cycle < 0.32) {
-    // thrust
     return Math.sin((cycle / 0.32) * Math.PI);
   }
   return 0.08 * Math.sin(((cycle - 0.32) / 0.68) * Math.PI);
 }
 
 /**
- * Draw procedural jellyfish sprites (translucent bell + trailing tentacles).
+ * Draw procedural jellyfish — soft filled bell + glow + trailing tentacles.
+ * Sized for a ~1.85 m diver; reads clearly against the cyan column.
  */
 export function drawJellyfish2d(ctx, jellies, cam) {
   const { view, depth } = cam;
-  const visibility = 1 - smoothstep(70, 100, depth);
+  const visibility = 1 - smoothstep(75, 105, depth);
   if (visibility < 0.04) return;
 
   for (const j of jellies) {
-    if (j.y > view.top + 2 || j.y < view.bottom - 2) continue;
-    if (j.x < view.left - 2 || j.x > view.right + 2) continue;
+    if (j.y > view.top + 1.5 || j.y < view.bottom - 1.5) continue;
+    if (j.x < view.left - 1.5 || j.x > view.right + 1.5) continue;
 
     const pulse = jellyPulse(cam.time ?? 0, j.phase, j.pulseHz);
-    const scale = j.scale ?? 1 + pulse * 0.1;
+    const scale = j.scale ?? 1 + pulse * 0.08;
     const r = j.r * scale;
-    const alpha = visibility * (0.72 + pulse * 0.2);
+    // World y-up (camera flips Y): dome toward +y (surface), tentacles hang −y (depth)
+    // Shallow cyan is bright — lean more opaque so bells still pop
+    const shallowBoost = 1 - smoothstep(0, 12, depth) * 0.15;
+    const alpha = visibility * (0.98 + pulse * 0.02) * shallowBoost;
 
     ctx.save();
     ctx.translate(j.x, j.y);
     ctx.globalAlpha = alpha;
 
-    // Soft glow disc
-    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.85);
-    glow.addColorStop(0, `hsla(${j.hue}, 60%, 82%, 0.55)`);
-    glow.addColorStop(0.5, `hsla(${j.hue}, 48%, 68%, 0.22)`);
+    const bw = r * (1.05 - pulse * 0.1);
+    const bh = r * (0.72 + pulse * 0.14);
+
+    // Soft glow behind bell
+    const glow = ctx.createRadialGradient(0, bh * 0.1, 0, 0, 0, r * 2.4);
+    glow.addColorStop(0, `hsla(${j.hue}, 65%, 92%, 0.7)`);
+    glow.addColorStop(0.4, `hsla(${j.hue}, 55%, 78%, 0.35)`);
     glow.addColorStop(1, "transparent");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.85, 0, Math.PI * 2);
+    ctx.arc(0, bh * 0.05, r * 2.4, 0, Math.PI * 2);
     ctx.fill();
 
-    // Bell (half-dome) — brighter so it reads against cyan column
+    // Filled dome (toward surface / +y) — near-opaque so it isn't a wire outline
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * (1.05 - pulse * 0.08), r * (0.72 + pulse * 0.1), 0, Math.PI, 0, true);
+    ctx.ellipse(0, 0, bw, bh, 0, Math.PI, 0, true);
     ctx.closePath();
-    const bell = ctx.createLinearGradient(0, -r, 0, r * 0.4);
-    bell.addColorStop(0, `hsla(${j.hue}, 55%, 88%, 0.85)`);
-    bell.addColorStop(0.55, `hsla(${j.hue + 8}, 45%, 70%, 0.45)`);
-    bell.addColorStop(1, `hsla(${j.hue + 12}, 40%, 55%, 0.18)`);
+    const bell = ctx.createLinearGradient(0, bh, 0, -bh * 0.2);
+    bell.addColorStop(0, `hsla(${j.hue}, 55%, 96%, 1)`);
+    bell.addColorStop(0.45, `hsla(${j.hue + 6}, 48%, 84%, 0.92)`);
+    bell.addColorStop(1, `hsla(${j.hue + 12}, 42%, 68%, 0.55)`);
     ctx.fillStyle = bell;
     ctx.fill();
-    ctx.strokeStyle = `hsla(${j.hue}, 45%, 78%, 0.55)`;
+    ctx.strokeStyle = `hsla(${j.hue - 8}, 30%, 55%, 0.55)`;
     ctx.lineWidth = 0.035;
     ctx.stroke();
 
-    // Tentacles
-    ctx.lineCap = "round";
-    ctx.strokeStyle = `hsla(${j.hue}, 40%, 72%, 0.55)`;
-    ctx.lineWidth = 0.04;
+    // Oral arms under the bell rim
+    ctx.beginPath();
+    ctx.ellipse(0, -bh * 0.08, bw * 0.4, bh * 0.2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${j.hue + 10}, 50%, 85%, ${0.45 + pulse * 0.25})`;
+    ctx.fill();
+
+    // Tentacles hang downward (−y / deeper), sway with flow
     const t = cam.time ?? 0;
+    const flow = flow2d.sample2D(j.x, j.y, t);
+    const flowSway = clamp(flow.vx * 0.4, -0.28, 0.28);
+    ctx.lineCap = "round";
     for (let i = 0; i < j.tentacles; i++) {
-      const u = (i / (j.tentacles - 1) - 0.5) * r * 1.4;
-      const len = r * (1.4 + (i % 3) * 0.25) * (1 - pulse * 0.15);
+      const u = (i / Math.max(1, j.tentacles - 1) - 0.5) * bw * 1.3;
+      const len = r * (2.2 + (i % 3) * 0.4) * (1 - pulse * 0.12);
+      const sway = Math.sin(t * 1.5 + j.phase + i * 0.85) * 0.1 + flowSway;
+      ctx.strokeStyle = `hsla(${j.hue}, 42%, 78%, ${0.7 - (i % 3) * 0.08})`;
+      ctx.lineWidth = 0.028 + (i % 2) * 0.01;
       ctx.beginPath();
-      ctx.moveTo(u * 0.55, r * 0.15);
-      const sway = Math.sin(t * 1.4 + j.phase + i * 0.7) * 0.18;
-      ctx.quadraticCurveTo(u + sway, r * 0.55 + pulse * 0.1, u * 0.7 + sway * 1.4, len);
+      ctx.moveTo(u * 0.4, -bh * 0.15);
+      ctx.quadraticCurveTo(
+        u + sway * 0.7,
+        -bh * 0.35 - len * 0.35,
+        u * 0.5 + sway * 1.6,
+        -bh * 0.1 - len
+      );
       ctx.stroke();
     }
 
@@ -171,7 +195,6 @@ export function drawJellyfish2d(ctx, jellies, cam) {
 
 /**
  * Subtle flow visualisation: short streak arrows on a coarse grid.
- * Kept thin/bright so they don't read as kelp shafts.
  */
 export function drawFlowViz2d(ctx, cam, time, enabled) {
   if (!enabled) return;
@@ -202,7 +225,6 @@ export function drawFlowViz2d(ctx, cam, time, enabled) {
       ctx.moveTo(x, y);
       ctx.lineTo(x1, y1);
       ctx.stroke();
-      // tiny arrow head
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x1 - ux * 0.22 + uy * 0.12, y1 - uy * 0.22 - ux * 0.12);
@@ -217,7 +239,6 @@ export function drawFlowViz2d(ctx, cam, time, enabled) {
 
 /**
  * Apply flow as a soft additive to diver velocity (2D).
- * Returns { dvx, dvy } to add after physics integrate, or fold into step.
  */
 export function diverFlowDelta2d(x, y, depth, time, dt) {
   const flow = sampleFlow2D(x, y, time);
@@ -229,15 +250,24 @@ export function diverFlowDelta2d(x, y, depth, time, dt) {
 }
 
 /**
- * Focus a few jellies near the diver for e2e / title frames.
+ * Focus a few jellies mid-frame beside the diver (not on HUD/control edges).
  */
 export function focusJellyfish2d(jellies, diverX, diverY, rng) {
+  let heroIdx = 0;
   for (let i = 0; i < jellies.length; i++) {
     const j = jellies[i];
-    // Keep most jellies in-frame for readable flow storytelling
-    if (i > 5) continue;
-    j.x = diverX + ((i % 5) - 2) * 2.4 + (rng() - 0.5) * 0.35;
-    j.y = diverY + 1.1 - (i % 4) * 1.65 + (rng() - 0.5) * 0.25;
-    if (j.y > -0.5) j.y = diverY - 1.4 - (i % 3) * 0.6;
+    if (j.hero || i < 3) {
+      j.hero = true;
+      j._slot = heroIdx;
+      const slot = heroIdx;
+      // Mid-view slots: above, right, left-of-torso — keep in frame, clear of AIM/KICK
+      j.x = diverX + (slot === 0 ? -0.3 : slot === 1 ? 1.9 : -1.7) + (rng() - 0.5) * 0.15;
+      j.y = diverY + (slot === 0 ? 0.85 : slot === 1 ? 0.25 : -0.35) + (rng() - 0.5) * 0.1;
+      if (j.y > -0.4) j.y = diverY - 0.6;
+      heroIdx++;
+    } else {
+      j.x = diverX + ((i % 5) - 2) * 3.2 + (rng() - 0.5);
+      j.y = diverY - 2.5 - (i % 3) * 1.8;
+    }
   }
 }

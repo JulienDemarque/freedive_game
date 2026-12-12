@@ -25,6 +25,7 @@ export {
   updateWorld2d,
   focusWorld2d,
   drawWorld2d,
+  drawJellyfish2d,
   drawScreenVeil,
   fillScreenFog,
   drawNearForeground,
@@ -35,7 +36,6 @@ export {
 export {
   flow2d,
   createJellyfish2d,
-  drawJellyfish2d,
   drawFlowViz2d,
   diverFlowDelta2d,
 } from "./flow-life.js";

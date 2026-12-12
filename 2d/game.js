@@ -8,6 +8,7 @@ import {
   createWorld2d,
   updateWorld2d,
   drawWorld2d,
+  drawJellyfish2d,
   drawScreenVeil,
   fillScreenFog,
   focusWorld2d,
@@ -448,6 +449,17 @@ function render() {
     amp: state.amp,
     thrust: input.thrust,
   });
+
+  if (world.jellies?.length) {
+    drawJellyfish2d(ctx, world.jellies, {
+      depth: state.depth,
+      diverX: state.x,
+      diverY: state.y,
+      pitch: state.pitch,
+      view,
+      time: world.time,
+    });
+  }
 
   drawJuice2d(ctx, juice);
   drawNearForeground(ctx, world, {

@@ -20,10 +20,11 @@ import {
   createJellyfish2d,
   advectSnow2d,
   advectJellyfish2d,
-  drawJellyfish2d,
   drawFlowViz2d,
   focusJellyfish2d,
 } from "./flow-life.js";
+
+export { drawJellyfish2d } from "./flow-life.js";
 
 /**
  * Create world render state (particles + seeded silhouette offsets).
@@ -211,9 +212,7 @@ export function drawWorld2d(ctx, world, cam) {
 
   drawSeabed(ctx, left, right, depth);
   drawSnow(ctx, world, depth, cam);
-  if (world.jellies?.length) {
-    drawJellyfish2d(ctx, world.jellies, cam);
-  }
+  // Jellyfish drawn after the diver in bootstrap so bells aren't buried under the sprite
   drawFlowViz2d(ctx, cam, world.time, Boolean(world.flowViz));
 
   if (pitch < -0.15 && depth < 35) {

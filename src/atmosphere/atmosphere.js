@@ -250,10 +250,14 @@ export function createAtmosphere(opts) {
 
     for (const critter of world.fishGroup.children) {
       const u = critter.userData;
-      if (u.kind === "jelly") {
-        const op = THREE.MathUtils.lerp(0.2, 0.06, t);
-        for (const child of critter.children) {
-          if (child.material) child.material.opacity = op * (child === critter.children[0] ? 1 : 0.65);
+        if (u.kind === "jelly") {
+        // Keep small bells readable; don't crush opacity into invisibility at mid depth
+        const op = THREE.MathUtils.lerp(0.55, 0.22, t);
+        for (let ci = 0; ci < critter.children.length; ci++) {
+          const child = critter.children[ci];
+          if (child.material) {
+            child.material.opacity = op * (ci === 0 ? 1 : ci === 1 ? 0.75 : 0.55);
+          }
         }
       } else if (critter.material && u.baseOpacity != null) {
         critter.material.opacity = THREE.MathUtils.lerp(u.baseOpacity, u.baseOpacity * 0.25, t);
@@ -312,11 +316,11 @@ export function createAtmosphere(opts) {
         critter.position.x += (v.vx + swim * 0.15) * dt;
         critter.position.y += (v.vy + swim * 0.7) * dt;
         critter.position.z += (v.vz + swim * 0.1) * dt;
-        // Soft leash near diver column (keep blooms readable without fighting flow)
+        // Soft leash beside diver — avoid clustering on the camera frustum
         if (u.orbitId == null) u.orbitId = Math.floor(u.phase * 10) % 8;
-        const ox = ((u.orbitId % 3) - 1) * 2.4;
-        const oy = -1.5 - (u.orbitId % 4) * 1.6;
-        const oz = 1.8 + (u.orbitId % 3) * 1.2;
+        const ox = ((u.orbitId % 3) - 1) * 1.6;
+        const oy = 0.5 - (u.orbitId % 3) * 0.45;
+        const oz = 1.4 + (u.orbitId % 3) * 0.7; // slightly ahead of diver, clear of OTS cam
         const anchorX = px + ox;
         const anchorY = py + oy;
         const anchorZ = pz + oz;
@@ -324,13 +328,14 @@ export function createAtmosphere(opts) {
         const dy = critter.position.y - anchorY;
         const dz = critter.position.z - anchorZ;
         const dist2 = dx * dx + dy * dy + dz * dz;
-        if (dist2 > 90) {
-          critter.position.x -= dx * 0.03;
-          critter.position.y -= dy * 0.03;
-          critter.position.z -= dz * 0.03;
+        if (dist2 > 120) {
+          critter.position.x -= dx * 0.025;
+          critter.position.y -= dy * 0.025;
+          critter.position.z -= dz * 0.025;
         }
-        if (critter.position.y > 0.5) critter.position.y = Math.min(-2, anchorY);
-        critter.scale.setScalar(1.25 + pulse * 0.1);
+        if (critter.position.y > -0.8) critter.position.y = Math.min(-1.5, anchorY);
+        const base = u.baseScale ?? 1;
+        critter.scale.setScalar(base * (1 + pulse * 0.06));
       } else {
         const a = time * u.speed * 0.25 + u.phase;
         critter.position.x = Math.cos(a) * u.radius + px * 0.15;
