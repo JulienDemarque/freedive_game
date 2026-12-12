@@ -441,6 +441,43 @@ async function run() {
     });
     console.log("US-3D-11 ok — context restored");
 
+    // US-3D-12 — diver profile picker selectable + persisted
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    await waitReady(page);
+    await page.evaluate(() => localStorage.removeItem("depth.diverProfile"));
+    await page.reload({ waitUntil: "networkidle" });
+    await waitReady(page);
+    const defaultProfile = await page.evaluate(() => window.__depth3d.getState().profileId);
+    if (defaultProfile !== "beginner") {
+      throw new Error(`US-3D-12: default profile=${defaultProfile}`);
+    }
+    await page.click('#profile-picker [data-profile="pro"]');
+    const selected = await page.evaluate(() => {
+      const btn = document.querySelector('#profile-picker [data-profile="pro"]');
+      return {
+        profileId: window.__depth3d.getState().profileId,
+        checked: btn?.getAttribute("aria-checked"),
+        stored: localStorage.getItem("depth.diverProfile"),
+      };
+    });
+    if (selected.profileId !== "pro" || selected.checked !== "true" || selected.stored !== "pro") {
+      throw new Error(`US-3D-12: select failed ${JSON.stringify(selected)}`);
+    }
+    await page.reload({ waitUntil: "networkidle" });
+    await waitReady(page);
+    const persisted = await page.evaluate(() => ({
+      profileId: window.__depth3d.getState().profileId,
+      checked: document
+        .querySelector('#profile-picker [data-profile="pro"]')
+        ?.getAttribute("aria-checked"),
+    }));
+    if (persisted.profileId !== "pro" || persisted.checked !== "true") {
+      throw new Error(`US-3D-12: persist failed ${JSON.stringify(persisted)}`);
+    }
+    shots.push({ id: "US-3D-12", file: await collect.shot("US-3D-12-profile") });
+    console.log("US-3D-12 ok — profile select + persist");
+
     collect.assertClean();
     writeManifest(SHOT_DIR, shots);
     console.log("3d-user-stories ok");

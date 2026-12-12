@@ -58,7 +58,7 @@ function driftSnow(pts, dt, rise, drift, time) {
  * }} opts
  */
 export function createAtmosphere(opts) {
-  const { scene, renderer, surfaceY = 0, maxVisualDepth = 90 } = opts;
+  const { scene, renderer, surfaceY = 0, maxVisualDepth = 150 } = opts;
   let turbidity = clampTurbidity(opts.turbidity ?? 0);
   const tier = opts.quality || detectQualityTier();
   const budgets = qualityBudgets(tier);
@@ -81,8 +81,8 @@ export function createAtmosphere(opts) {
   const midGlow = new THREE.PointLight(0x3a8aaa, 0.45, 45, 1.8);
   midGlow.position.set(0, -22, 0);
   scene.add(midGlow);
-  const abyssGlow = new THREE.PointLight(0x1a3a68, 0.28, 55, 2);
-  abyssGlow.position.set(0, -48, 2);
+  const abyssGlow = new THREE.PointLight(0x1a3a68, 0.28, 90, 2);
+  abyssGlow.position.set(0, -80, 2);
   scene.add(abyssGlow);
 
   renderer.toneMappingExposure = exposureAtDepth(0);
@@ -125,7 +125,9 @@ export function createAtmosphere(opts) {
     midGlow.intensity = midGlowScale(depth);
     midGlow.position.set(px * 0.25, -22, pz * 0.25);
     abyssGlow.intensity = abyssGlowScale(depth);
-    abyssGlow.position.set(px * 0.2, -48, pz * 0.2 + 2);
+    // Follow the diver into the abyss so 100–130 m stays readable.
+    const abyssY = -Math.min(120, Math.max(48, depth * 0.85 + 10));
+    abyssGlow.position.set(px * 0.2, abyssY, pz * 0.2 + 2);
 
     // Surface shader: Snell sky luminance + opacity from optics helpers
     const snellOp = snellWindowOpacity(depth, turbidity);

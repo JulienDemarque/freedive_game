@@ -241,6 +241,47 @@ async function run() {
     shots.push({ id: "US-2D-09", file: await collect.shot("US-2D-09-anatomy") });
     console.log(`US-2D-09 ok — sprite stations + skin hits=${skinHits}`);
 
+    // US-2D-10 — diver profile picker selectable + persisted
+    await page.evaluate(() => {
+      if (window.__depth2d?.unfreeze) window.__depth2d.unfreeze();
+      localStorage.removeItem("depth.diverProfile");
+    });
+    await page.goto(`${BASE}/2d`, { waitUntil: "networkidle" });
+    await waitReady(page);
+    const defaultProfile = await page.evaluate(() => window.__depth2d.getState().profileId);
+    if (defaultProfile !== "beginner") {
+      throw new Error(`US-2D-10: default profile=${defaultProfile}`);
+    }
+    await page.click('#profile-picker [data-profile="intermediate"]');
+    const selected = await page.evaluate(() => {
+      const btn = document.querySelector('#profile-picker [data-profile="intermediate"]');
+      return {
+        profileId: window.__depth2d.getState().profileId,
+        checked: btn?.getAttribute("aria-checked"),
+        stored: localStorage.getItem("depth.diverProfile"),
+      };
+    });
+    if (
+      selected.profileId !== "intermediate" ||
+      selected.checked !== "true" ||
+      selected.stored !== "intermediate"
+    ) {
+      throw new Error(`US-2D-10: select failed ${JSON.stringify(selected)}`);
+    }
+    await page.reload({ waitUntil: "networkidle" });
+    await waitReady(page);
+    const persisted = await page.evaluate(() => ({
+      profileId: window.__depth2d.getState().profileId,
+      checked: document
+        .querySelector('#profile-picker [data-profile="intermediate"]')
+        ?.getAttribute("aria-checked"),
+    }));
+    if (persisted.profileId !== "intermediate" || persisted.checked !== "true") {
+      throw new Error(`US-2D-10: persist failed ${JSON.stringify(persisted)}`);
+    }
+    shots.push({ id: "US-2D-10", file: await collect.shot("US-2D-10-profile") });
+    console.log("US-2D-10 ok — profile select + persist");
+
     collect.assertClean();
     writeManifest(SHOT_DIR, shots);
     console.log("2d-user-stories ok");

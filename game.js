@@ -21,6 +21,7 @@ import {
   bindHud,
   setStickVisual,
   setThrustVisual,
+  setProfileVisual,
   updateHud as refreshHud,
   updateCoach,
   showFail,
@@ -34,6 +35,12 @@ import {
   updateOverTheShoulderCamera,
   freefallBlend,
 } from "./src/core/index.js";
+import {
+  DEFAULT_PROFILE_ID,
+  PROFILE_STORAGE_KEY,
+  getProfile,
+  normalizeProfileId,
+} from "./src/sim/index.js";
 
 // Tunables / buoyancy / breath live in src/core — see docs/freedive-physics.md
 // and docs/game-tuning.md (cruise ≪ 6 m/s; lung compression floors at RV).
@@ -43,13 +50,31 @@ const canvas = document.getElementById("c");
 const hud = bindHud();
 const {
   speedReadout,
+  timeReadout,
   hint,
   fail,
   touchHint,
   controlsEl,
   startBtn,
   retryBtn,
+  profilePicker,
 } = hud;
+
+function readStoredProfileId() {
+  try {
+    return normalizeProfileId(localStorage.getItem(PROFILE_STORAGE_KEY));
+  } catch {
+    return DEFAULT_PROFILE_ID;
+  }
+}
+
+function writeStoredProfileId(id) {
+  try {
+    localStorage.setItem(PROFILE_STORAGE_KEY, id);
+  } catch {
+    /* private mode / blocked storage */
+  }
+}
 
 const state = {
   playing: false,
@@ -68,7 +93,21 @@ const state = {
   time: 0,
   yaw: 0,
   pitch: 0.35, // nose slightly down
+  profileId: readStoredProfileId(),
 };
+
+setProfileVisual(hud, state.profileId);
+
+if (profilePicker) {
+  profilePicker.addEventListener("click", (e) => {
+    const btn = e.target.closest?.("[data-profile]");
+    if (!btn || state.playing) return;
+    const next = normalizeProfileId(btn.getAttribute("data-profile"));
+    state.profileId = next;
+    writeStoredProfileId(next);
+    setProfileVisual(hud, next);
+  });
+}
 
 const input = createInputState();
 const keys = new Set();
@@ -147,7 +186,7 @@ if (renderer) {
 }
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 280);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 420);
 camera.position.set(0, 2.4, 5.2);
 
 // Slice 3: atmosphere/world modules (see OWNERSHIP.md). Monofin owns diver below.
@@ -347,6 +386,7 @@ function resetDive() {
   controlsEl.classList.remove("hidden");
   controlsEl.setAttribute("aria-hidden", "false");
   speedReadout.classList.add("show");
+  timeReadout?.classList.add("show");
   input.steerX = input.steerY = input.thrust = 0;
   input.stickId = input.thrustId = null;
   setStickVisual(hud, 0, 0);
@@ -397,6 +437,7 @@ function updateHud() {
     hr: state.hr,
     mdr: state.mdr,
     depth: state.depth,
+    diveTime: state.diveTime,
     speed: state.velocity.length(),
   });
 }
@@ -551,6 +592,8 @@ function updatePhysics(dt) {
       thrust: input.thrust,
       depth,
       dt,
+      ascending: state.velocity.y > 0.05,
+      profileId: state.profileId,
     }
   );
   state.o2 = next.o2;
@@ -639,19 +682,31 @@ window.__depth3d = {
     hr: state.hr,
     depth: state.depth,
     maxDepth: state.maxDepth,
+    diveTime: state.diveTime,
     yaw: state.yaw,
     pitch: state.pitch,
     speed: state.velocity.length(),
+    profileId: state.profileId,
+    profile: getProfile(state.profileId).id,
     qaCameraMode,
     contextLost,
     webglAvailable,
   }),
   /** Force physiology fields for fast blackout / recovery stories. */
-  setBreath({ o2, co2, hr } = {}) {
+  setBreath({ o2, co2, hr, diveTime, mdr } = {}) {
     if (o2 != null) state.o2 = o2;
     if (co2 != null) state.co2 = co2;
     if (hr != null) state.hr = hr;
+    if (diveTime != null) state.diveTime = diveTime;
+    if (mdr != null) state.mdr = mdr;
     updateHud();
+  },
+  setProfile(id) {
+    const next = normalizeProfileId(id);
+    state.profileId = next;
+    writeStoredProfileId(next);
+    setProfileVisual(hud, next);
+    return next;
   },
   setPose({ depth, yaw, pitch, zeroVelocity = false } = {}) {
     if (!diver) return;

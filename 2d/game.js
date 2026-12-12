@@ -42,25 +42,50 @@ import {
   bindHud,
   setStickVisual,
   setThrustVisual,
+  setProfileVisual,
   updateHud as refreshHud,
   updateCoach,
   showFail,
   pulseKickFeedback,
   stepBreath,
 } from "../src/core/index.js";
+import {
+  DEFAULT_PROFILE_ID,
+  PROFILE_STORAGE_KEY,
+  getProfile,
+  normalizeProfileId,
+} from "../src/sim/index.js";
 
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
 const hud = bindHud();
 const {
   speedReadout,
+  timeReadout,
   hint,
   fail,
   touchHint,
   controlsEl,
   startBtn,
   retryBtn,
+  profilePicker,
 } = hud;
+
+function readStoredProfileId() {
+  try {
+    return normalizeProfileId(localStorage.getItem(PROFILE_STORAGE_KEY));
+  } catch {
+    return DEFAULT_PROFILE_ID;
+  }
+}
+
+function writeStoredProfileId(id) {
+  try {
+    localStorage.setItem(PROFILE_STORAGE_KEY, id);
+  } catch {
+    /* private mode / blocked storage */
+  }
+}
 
 const state = {
   playing: false,
@@ -82,7 +107,21 @@ const state = {
   lastKickCrest: -1,
   amp: 0.06,
   time: 0,
+  profileId: readStoredProfileId(),
 };
+
+setProfileVisual(hud, state.profileId);
+
+if (profilePicker) {
+  profilePicker.addEventListener("click", (e) => {
+    const btn = e.target.closest?.("[data-profile]");
+    if (!btn || state.playing) return;
+    const next = normalizeProfileId(btn.getAttribute("data-profile"));
+    state.profileId = next;
+    writeStoredProfileId(next);
+    setProfileVisual(hud, next);
+  });
+}
 
 const input = createInputState();
 const keys = new Set();
@@ -248,6 +287,7 @@ function resetDive() {
   controlsEl.classList.remove("hidden");
   controlsEl.setAttribute("aria-hidden", "false");
   speedReadout.classList.add("show");
+  timeReadout?.classList.add("show");
   input.steerX = input.steerY = input.thrust = 0;
   input.stickId = input.thrustId = null;
   setStickVisual(hud, 0, 0);
@@ -293,6 +333,7 @@ function syncHud() {
     hr: state.hr,
     mdr: state.mdr,
     depth: state.depth,
+    diveTime: state.diveTime,
     speed: Math.hypot(state.vx, state.vy),
   });
 }
@@ -345,6 +386,8 @@ function updatePhysics(dt) {
       thrust: input.thrust,
       depth: state.depth,
       dt,
+      ascending: state.vy > 0.05,
+      profileId: state.profileId,
     }
   );
   state.o2 = breath.o2;
@@ -476,11 +519,20 @@ window.__depth2d = {
     frozen = false;
     resetDive();
   },
-  setBreath({ o2, co2, hr } = {}) {
+  setBreath({ o2, co2, hr, diveTime, mdr } = {}) {
     if (o2 != null) state.o2 = o2;
     if (co2 != null) state.co2 = co2;
     if (hr != null) state.hr = hr;
+    if (diveTime != null) state.diveTime = diveTime;
+    if (mdr != null) state.mdr = mdr;
     syncHud();
+  },
+  setProfile(id) {
+    const next = normalizeProfileId(id);
+    state.profileId = next;
+    writeStoredProfileId(next);
+    setProfileVisual(hud, next);
+    return next;
   },
   forceBlackout() {
     state.o2 = 0;

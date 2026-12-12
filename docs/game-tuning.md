@@ -42,15 +42,19 @@ lungVol = max(TLC / (1 + depth/10), RV_eff)   # RV_eff ~ 0.2–0.25 * TLC (toy)
 buoyNet = f(lungVol, suitVol, weights) → clamp(_, BUOYANCY_DEEP, BUOYANCY_SURFACE)
 ```
 
-## Breath / MDR (keep Slice 2 shape)
+## Breath / MDR (profiled physiology)
+
+Profiles live in `src/sim/profiles.js` (beginner / intermediate / pro). `stepBreath` models lung+blood+muscle store scale, glide vs kick metabolism, MDR O₂ sparing, spleen unlock, and depth pO₂ / shallow-ascent risk — not a single constant multiply.
 
 | Knob | Target feel |
 | --- | --- |
-| Full O₂ dive (easy glide) | ~45–90 s usable before blackout (playable, not WR) |
-| Heavy thrust | Drain **~1.3–1.5×** base |
-| MDR at depth | O₂ spare **~20–35%**; HR toward **~45–55 bpm** floor |
-| CO₂ urge | High urge before empty O₂ on long glide; thrust raises both |
-| Optional later | Extra blackout risk last **10–15 m** ascent if O₂ low |
+| Beginner glide | **≥60 s** usable; comfortable **~60–90 s** / **~15–25 m** play |
+| Pro CWT budget | **~130 m** round-trip in **~3.5–4.5 min** within O₂ |
+| Heavy thrust | Markedly higher drain than glide (kickEfficiency modulates) |
+| MDR at depth | O₂ spare **~35–50%** by profile; HR toward **~45–55 bpm** floor |
+| CO₂ urge | High urge before blackout on a sane glide; thrust raises both |
+| Blackout | Still possible when overdoing kick / staying too long |
+| Ascent risk | Soft drain bump last **~15 m** when O₂ already low |
 
 ## Sanity checks in play
 
