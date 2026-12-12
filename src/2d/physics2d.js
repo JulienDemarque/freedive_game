@@ -16,6 +16,8 @@ import {
   STEER_RATE,
   SURFACE_Y,
   clamp,
+  sampleFlow2D,
+  diverFlowGain,
 } from "../sim/index.js";
 
 /** Pitch > 0 → nose down. Facing +X when pitch = 0. */
@@ -58,6 +60,8 @@ export function stepPhysics2d({
   kickPhase,
   lastKickCrest,
   dt,
+  time = 0,
+  applyFlow = true,
 }) {
   const depth = Math.max(0, -y);
   const ff = freefallBlend(depth);
@@ -73,6 +77,14 @@ export function stepPhysics2d({
 
   ay += buoyancyAt(depth);
   ay += freefallAssistY2d(depth, pitch);
+
+  // Soft ambient/wave current — gain capped so monofin still owns cruise feel
+  if (applyFlow) {
+    const flow = sampleFlow2D(x, y, time);
+    const gain = diverFlowGain(depth, 0.5);
+    ax += flow.vx * gain;
+    ay += flow.vy * gain;
+  }
 
   nextVx += ax * dt;
   nextVy += ay * dt;

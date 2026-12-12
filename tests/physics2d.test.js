@@ -46,7 +46,7 @@ describe("stepPhysics2d", () => {
       lastKickCrest: -1,
     };
     for (let i = 0; i < 180; i++) {
-      s = { ...s, ...stepPhysics2d({ ...s, dt: 1 / 60 }) };
+      s = { ...s, ...stepPhysics2d({ ...s, dt: 1 / 60, applyFlow: false }) };
     }
     const speed = Math.hypot(s.vx, s.vy);
     expect(speed).toBeGreaterThan(0.4);
@@ -65,6 +65,7 @@ describe("stepPhysics2d", () => {
       kickPhase: 0,
       lastKickCrest: -1,
       dt: 0.05,
+      applyFlow: false,
     });
     expect(a.kickPhase).toBeGreaterThan(0);
     expect(a.depth).toBeGreaterThan(0);
@@ -81,8 +82,42 @@ describe("stepPhysics2d", () => {
       kickPhase: 0,
       lastKickCrest: -1,
       dt: 0.1,
+      applyFlow: false,
     });
     expect(next.vy).toBeGreaterThan(0);
+  });
+
+  it("applies soft current drift when flow is enabled", () => {
+    const still = stepPhysics2d({
+      x: 0,
+      y: -3,
+      vx: 0,
+      vy: 0,
+      pitch: 0,
+      thrust: 0,
+      kickPhase: 0,
+      lastKickCrest: -1,
+      dt: 0.5,
+      time: 0,
+      applyFlow: false,
+    });
+    const drifted = stepPhysics2d({
+      x: 0,
+      y: -3,
+      vx: 0,
+      vy: 0,
+      pitch: 0,
+      thrust: 0,
+      kickPhase: 0,
+      lastKickCrest: -1,
+      dt: 0.5,
+      time: 0,
+      applyFlow: true,
+    });
+    // Horizontal ambient/tide should nudge x vs no-flow baseline
+    expect(Math.abs(drifted.x - still.x) + Math.abs(drifted.vx - still.vx)).toBeGreaterThan(
+      0.01
+    );
   });
 });
 

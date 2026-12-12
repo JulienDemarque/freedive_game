@@ -40,6 +40,7 @@ import {
   PROFILE_STORAGE_KEY,
   getProfile,
   normalizeProfileId,
+  sampleFlow,
 } from "./src/sim/index.js";
 
 // Tunables / buoyancy / breath live in src/core — see docs/freedive-physics.md
@@ -879,5 +880,60 @@ window.__depth3d = {
     input.stickId = input.thrustId = null;
     setStickVisual(hud, 0, 0);
     setThrustVisual(hud, 0);
+  },
+  /** Shared sim flow sampler (m/s) for e2e / QA. */
+  getFlowSample(x = 0, y = -5, z = 0, t = state.time) {
+    return sampleFlow(x, y, z, t);
+  },
+  /** Jellyfish world positions after flow advection. */
+  getJellies() {
+    const group = atmosphere?.world?.fishGroup;
+    if (!group) return [];
+    const out = [];
+    for (const c of group.children) {
+      if (c.userData?.kind !== "jelly") continue;
+      out.push({
+        x: c.position.x,
+        y: c.position.y,
+        z: c.position.z,
+      });
+    }
+    return out;
+  },
+  /** QA: pull a few small jellyfish beside the diver (no giant scale / no cam clip). */
+  focusJellies() {
+    const group = atmosphere?.world?.fishGroup;
+    if (!group || !diver) return 0;
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(diver.quaternion);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(diver.quaternion);
+    let n = 0;
+    for (const c of group.children) {
+      if (c.userData?.kind !== "jelly") continue;
+      const u = c.userData;
+      // Beside diver, slightly ahead — silhouettes against open water, clear of OTS cam
+      const side = (n % 2 === 0 ? 1.15 : -1.35) * (1 + (n % 3) * 0.25);
+      const ahead = 1.1 + (n % 3) * 0.55;
+      const up = 0.55 - (n % 3) * 0.35;
+      c.position
+        .copy(diver.position)
+        .addScaledVector(forward, ahead)
+        .addScaledVector(right, side);
+      c.position.y += up;
+      u.baseX = c.position.x;
+      u.baseY = c.position.y;
+      u.baseZ = c.position.z;
+      u.orbitId = n;
+      const base = u.baseScale ?? 1;
+      c.scale.setScalar(base);
+      c.visible = true;
+      // Keep readable against fog for proof shots
+      for (const child of c.children) {
+        if (child.material && child.material.opacity != null) {
+          child.material.opacity = Math.max(child.material.opacity, 0.35);
+        }
+      }
+      n++;
+    }
+    return n;
   },
 };

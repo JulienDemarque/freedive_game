@@ -326,36 +326,68 @@ export function createWorld(opts) {
     };
     fishGroup.add(fish);
   }
-  const jellyCount = budgets.tier === "low" ? 4 : 8;
+  // Bell diameter ~20–40 cm (radius 0.10–0.20) — readable on phone vs ~1.8 m diver.
+  const jellyCount = budgets.tier === "low" ? 3 : 4;
   for (let i = 0; i < jellyCount; i++) {
     const jelly = new THREE.Group();
+    const rareLarge = i === 0;
+    const bellR = rareLarge ? 0.18 + Math.random() * 0.02 : 0.1 + Math.random() * 0.06;
     const bell = new THREE.Mesh(
-      new THREE.SphereGeometry(0.35 + Math.random() * 0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.SphereGeometry(bellR, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
       new THREE.MeshBasicMaterial({
-        color: 0xa8d8e8,
+        color: 0xd8faff,
         transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-      })
-    );
-    jelly.add(bell);
-    const trail = new THREE.Mesh(
-      new THREE.ConeGeometry(0.12, 1.2 + Math.random() * 0.8, 5, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: 0x88c0d0,
-        transparent: true,
-        opacity: 0.1,
+        opacity: 0.55,
         depthWrite: false,
         side: THREE.DoubleSide,
       })
     );
-    trail.position.y = -0.7;
-    jelly.add(trail);
-    jelly.position.set((Math.random() - 0.5) * 20, -20 - Math.random() * 100, (Math.random() - 0.5) * 20);
+    jelly.add(bell);
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(bellR * 0.42, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.MeshBasicMaterial({
+        color: 0xf4fffe,
+        transparent: true,
+        opacity: 0.4,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    core.position.y = bellR * 0.05;
+    jelly.add(core);
+    // Thin tentacle strands (avoid fat cones that read as giant domes)
+    const tentMat = new THREE.MeshBasicMaterial({
+      color: 0xb0e0ec,
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false,
+    });
+    const tentCount = 6;
+    for (let t = 0; t < tentCount; t++) {
+      const ang = (t / tentCount) * Math.PI * 2;
+      const len = bellR * (2.6 + (t % 3) * 0.55);
+      const tent = new THREE.Mesh(
+        new THREE.CylinderGeometry(bellR * 0.045, bellR * 0.012, len, 4),
+        tentMat
+      );
+      tent.position.set(
+        Math.cos(ang) * bellR * 0.4,
+        -bellR * 0.4 - len * 0.45,
+        Math.sin(ang) * bellR * 0.4
+      );
+      jelly.add(tent);
+    }
+    jelly.position.set(
+      (Math.random() - 0.5) * 14,
+      -8 - Math.random() * 36,
+      (Math.random() - 0.5) * 14
+    );
     jelly.userData = {
       kind: "jelly",
       speed: 0.25 + Math.random() * 0.4,
       phase: Math.random() * Math.PI * 2,
+      baseScale: 1,
+      bellR,
       baseY: jelly.position.y,
       baseX: jelly.position.x,
       baseZ: jelly.position.z,

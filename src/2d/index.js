@@ -26,12 +26,20 @@ export {
   updateWorld2d,
   focusWorld2d,
   drawWorld2d,
+  drawJellyfish2d,
   drawScreenVeil,
   fillScreenFog,
   drawNearForeground,
   PARALLAX,
   parallaxShift,
 } from "./world.js";
+
+export {
+  flow2d,
+  createJellyfish2d,
+  drawFlowViz2d,
+  diverFlowDelta2d,
+} from "./flow-life.js";
 
 export {
   PX_PER_M,

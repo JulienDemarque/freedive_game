@@ -62,3 +62,46 @@ body.mode-2d #touch-hint {
 body.mode-2d #coach {
   background: rgba(4, 20, 28, 0.28);
 }
+
+/* Subtle flow-field visualisation toggle — corner chrome, not a card */
+body.mode-2d .flow-viz-btn {
+  position: absolute;
+  /* Below Breath/Urge meters — avoid top-bar collision */
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  z-index: 8;
+  pointer-events: auto;
+  margin: 0;
+  padding: 6px 10px;
+  width: auto;
+  max-width: 5.5rem;
+  border: 1px solid rgba(140, 210, 205, 0.28);
+  border-radius: 6px;
+  background: rgba(4, 22, 30, 0.35);
+  color: rgba(180, 230, 220, 0.85);
+  font-family: Figtree, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+body.mode-2d .flow-viz-btn:hover,
+body.mode-2d .flow-viz-btn[aria-pressed="true"] {
+  border-color: rgba(160, 230, 220, 0.55);
+  color: #dff8f2;
+  background: rgba(8, 40, 48, 0.55);
+}
+
+body.mode-2d.e2e .flow-viz-btn {
+  /* Keep hittable for e2e; do not hide */
+  opacity: 1;
+}
+
+body.mode-2d #hint .flow-viz-btn,
+body.mode-2d:not(.playing):not(.dead) .flow-viz-btn {
+  /* Readable on title too */
+  opacity: 0.9;
+}

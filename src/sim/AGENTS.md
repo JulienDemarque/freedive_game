@@ -7,11 +7,11 @@
 
 Physiology, locomotion math, physics tunables, kick-math. **No DOM, Three, Canvas, or audio.**
 
-Later phases add: flow field, fixed clock, seeded RNG, session FSM, save schema — still in this package.
+Owns `flow-field` (analytic orbits + Stokes + ambient + M2/S2). Later: fixed clock, seeded RNG, session FSM, save schema — still in this package.
 
 ## Public barrel (`index.js`)
 
-`math`, `constants`, `profiles`, `buoyancy`, `breath`, `physics`, `kick-math`.
+`math`, `constants`, `profiles`, `buoyancy`, `breath`, `physics`, `kick-math`, `flow-field`.
 
 ## May import
 

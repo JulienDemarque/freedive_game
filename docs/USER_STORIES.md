@@ -21,6 +21,7 @@ When you add a new user story or change user-facing behavior, update this list *
 | US-3D-11 | WebGL context loss shows fallback + Retry; restore recovers; Dive is never a dead primary CTA | `tests/e2e/3d-user-stories.mjs` |
 | US-3D-12 | Title screen diver profile (Beginner / Intermediate / Pro) is selectable and persists | `tests/e2e/3d-user-stories.mjs` |
 | US-3D-13 | Looking up shows Snell's window (sky disc + lit TIR mirror via env map) | `tests/e2e/3d-user-stories.mjs` |
+| US-3D-14 | Jellyfish / marine snow drift with the shared analytic water flow field | `tests/e2e/3d-user-stories.mjs` |
 
 ## 2D game (`/2d` — `tests/e2e/2d-user-stories.mjs`)
 
@@ -36,3 +37,4 @@ When you add a new user story or change user-facing behavior, update this list *
 | US-2D-08 | Retry after blackout starts a new dive | `tests/e2e/2d-user-stories.mjs` |
 | US-2D-09 | Diver reads as human streamline sprite (stations + skin pixels; mesh-deformed concept art; soft monofin AA + depth veil) | `tests/e2e/2d-user-stories.mjs` |
 | US-2D-10 | Title screen diver profile (Beginner / Intermediate / Pro) is selectable and persists | `tests/e2e/2d-user-stories.mjs` |
+| US-2D-11 | Water flow field drifts plankton/jellyfish; Flow toggle shows streak viz; diver feels soft current | `tests/e2e/2d-user-stories.mjs` |
