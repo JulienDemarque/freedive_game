@@ -134,22 +134,26 @@ export function createAtmosphere(opts) {
     const surfMat = world.surfaceMaterial ?? world.surface.material;
     if (surfMat?.uniforms) {
       const { mulB, mulG } = spectralMul(depth, turbidity);
-      // Kd dims the disc; keep headroom so clouds/sun don't ACES-clip to white
-      surfMat.uniforms.uSkyLum.value = THREE.MathUtils.clamp(0.48 * mulB + 0.22 * mulG, 0.02, 0.7);
+      // Keep sky disc brighter than lit TIR mirror even at mid depth
+      surfMat.uniforms.uSkyLum.value = THREE.MathUtils.clamp(0.62 * mulB + 0.28 * mulG, 0.28, 0.95);
       surfMat.uniforms.uSkyZenith.value.setHex(depth < 12 ? 0xd8eefc : 0xa8c8e0);
       surfMat.uniforms.uSkyHorizon.value.setHex(depth < 12 ? 0x9ec8d4 : 0x5a90a4);
       surfMat.uniforms.uTurbidity.value = turbidity;
       surfMat.uniforms.uDepth.value = depth;
       surfMat.uniforms.uOpacity.value = THREE.MathUtils.clamp(snellOp + 0.2 * (1 - Math.min(1, depth / 18)), 0.04, 0.9);
-      // Very light Snell normal tilt — geometric disc + soft capillary ripple only
+      // Enough tilt for ripples across disc + mirror; disc shape stays analytic
       if (surfMat.uniforms.uWaveTilt) {
-        surfMat.uniforms.uWaveTilt.value = THREE.MathUtils.clamp(0.14 + depth / 180, 0.14, 0.28);
+        surfMat.uniforms.uWaveTilt.value = THREE.MathUtils.clamp(0.32 + depth / 90, 0.32, 0.5);
       }
-      // Open-ocean TIR blanket: deep near-black (#041820), lift slightly with turbidity
-      const ur = (0x04 + Math.round(6 * turbidity)) / 255;
-      const ug = (0x18 + Math.round(10 * turbidity)) / 255;
-      const ub = (0x20 + Math.round(12 * turbidity)) / 255;
-      surfMat.uniforms.uUnderColor.value.setRGB(ur, ug, ub);
+      // Lit TIR under-color tracks fog/depth (not a black planet-cap void)
+      const fogHex = fogColorAtDepth(depth, turbidity).hex;
+      const fogCol = new THREE.Color(fogHex);
+      const lift = 0.55 + 0.25 * (1 - Math.min(1, depth / 24));
+      surfMat.uniforms.uUnderColor.value.setRGB(
+        fogCol.r * lift * 0.55,
+        fogCol.g * lift * 0.7,
+        fogCol.b * lift * 0.75
+      );
       world.surface.visible = depth < 35 || snellOp > 0.02;
     }
     // Halo stays off — Snell rim glitter / chroma own the edge look

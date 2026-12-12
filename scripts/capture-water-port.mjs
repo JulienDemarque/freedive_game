@@ -146,12 +146,12 @@ async function main() {
         shot
       );
       // Settle OTS damp / atmosphere uniforms
-      await page.waitForTimeout(shot.mode === "ots" ? 700 : 500);
-      // Advance a few frames so Gerstner / glitter animate
+      await page.waitForTimeout(shot.mode === "ots" ? 700 : 650);
+      // Advance frames so Gerstner / glitter / ripple phase is visible
       await page.evaluate(
         () =>
           new Promise((r) => {
-            let n = 12;
+            let n = 28;
             const tick = () => {
               n -= 1;
               if (n <= 0) r();
