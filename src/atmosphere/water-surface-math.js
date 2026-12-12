@@ -8,6 +8,31 @@ export const WATER_IOR = 1.333;
 export const FRESNEL_F0 = 0.02;
 
 /**
+ * cos(θc) for water→air: sqrt(1 − 1/n²) ≈ 0.6614 (θc ≈ 48.6°)
+ * @param {number} [ior]
+ */
+export function criticalCos(ior = WATER_IOR) {
+  const n = Math.max(ior, 1.0001);
+  return Math.sqrt(Math.max(0, 1 - 1 / (n * n)));
+}
+
+/**
+ * Exact unpolarised Fresnel reflectance from water toward air (η = n_water).
+ * Returns 1 past the critical angle (TIR).
+ * @param {number} cosThetaI cosine of incidence vs surface normal (0–1)
+ * @param {number} [ior]
+ */
+export function fresnelWaterExact(cosThetaI, ior = WATER_IOR) {
+  const cosi = Math.min(1, Math.max(0, cosThetaI));
+  const k = 1 - ior * ior * (1 - cosi * cosi);
+  if (k < 0) return 1;
+  const cost = Math.sqrt(k);
+  const rs = (ior * cosi - cost) / (ior * cosi + cost);
+  const rp = (cosi - ior * cost) / (cosi + ior * cost);
+  return 0.5 * (rs * rs + rp * rp);
+}
+
+/**
  * 6 calm-ocean Gerstner components. Keep Σ(Q·w·A) ≤ 1 (phone crest pinch).
  * D = unit direction (xz), A = amp (m), Q = steepness, w = spatial freq, phi = phase speed.
  */
@@ -23,4 +48,18 @@ export const GERSTNER_WAVES = [
 /** Σ Qᵢ wᵢ Aᵢ — must stay ≤ 1 for stable crests */
 export function gerstnerSteepnessSum(waves = GERSTNER_WAVES) {
   return waves.reduce((s, w) => s + w.Q * w.w * w.A, 0);
+}
+
+/**
+ * Phone budgets for the underwater TIR cubemap (no Three.js).
+ * @param {'high'|'medium'|'low'|string} tier
+ */
+export function envMapBudgets(tier = "high") {
+  if (tier === "low") {
+    return { size: 16, intervalSec: 1.6, near: 0.4, far: 120, envMix: 0.72 };
+  }
+  if (tier === "medium") {
+    return { size: 32, intervalSec: 0.55, near: 0.35, far: 160, envMix: 0.85 };
+  }
+  return { size: 64, intervalSec: 0.28, near: 0.3, far: 200, envMix: 0.92 };
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 3D user-story e2e (owns: bootstrap / game.js path).
- * Story ids: US-3D-01 … US-3D-11 — see docs/USER_STORIES.md
+ * Story ids: US-3D-01 … US-3D-13 — see docs/USER_STORIES.md
  *
  *   node tests/e2e/3d-user-stories.mjs
  */
@@ -477,6 +477,47 @@ async function run() {
     }
     shots.push({ id: "US-3D-12", file: await collect.shot("US-3D-12-profile") });
     console.log("US-3D-12 ok — profile select + persist");
+
+    // US-3D-13 — look-up Snell's window path (visual QA + env cubemap)
+    await clickDive(page);
+    await page.evaluate(() => {
+      window.__depth3d.setVisualQa({
+        depth: 8,
+        mode: "lookup",
+        lookTilt: 0,
+        yaw: 0.05,
+        pitch: 0.02,
+        hideHud: true,
+      });
+    });
+    await page.waitForTimeout(500);
+    const snell = await page.evaluate(() => {
+      const st = window.__depth3d.getState();
+      const meta = window.__depth3d.getAtmosphereMeta?.() || {};
+      return {
+        mode: st.qaCameraMode,
+        depth: st.depth,
+        envReady: meta.envReady,
+        envMapSize: meta.envMapSize,
+        quality: meta.quality,
+      };
+    });
+    if (snell.mode !== "lookup") {
+      throw new Error(`US-3D-13: expected lookup mode, got ${snell.mode}`);
+    }
+    if (!(snell.depth > 7 && snell.depth < 9)) {
+      throw new Error(`US-3D-13: depth not set for look-up (${snell.depth})`);
+    }
+    if (!snell.envReady) {
+      throw new Error("US-3D-13: underwater env cubemap not ready after look-up");
+    }
+    if (!(snell.envMapSize >= 16)) {
+      throw new Error(`US-3D-13: env map size missing (${snell.envMapSize})`);
+    }
+    shots.push({ id: "US-3D-13", file: await collect.shot("US-3D-13-snell-lookup") });
+    console.log(
+      `US-3D-13 ok — Snell look-up envReady size=${snell.envMapSize} quality=${snell.quality}`
+    );
 
     collect.assertClean();
     writeManifest(SHOT_DIR, shots);

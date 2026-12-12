@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { updateKelpForest } from "./flora.js";
 import { detectQualityTier, qualityBudgets, qualityRelativeCost } from "./quality.js";
+import { createUnderwaterEnvMap } from "./underwater-envmap.js";
 import { createWorld } from "./world.js";
 import {
   abyssGlowScale,
@@ -94,6 +95,27 @@ export function createAtmosphere(opts) {
 
   const world = createWorld({ scene, surfaceY, quality: budgets });
 
+  // Throttled underwater cubemap for Snell TIR (seabed / rocks / column)
+  const envMap = createUnderwaterEnvMap({ renderer, scene, tier });
+  envMap.setHiddenDuringCapture([
+    world.surface,
+    world.surfaceHalo,
+    world.causticPlane,
+    world.snowNear,
+    world.snowFar,
+    world.causticGroup,
+    world.shaftGroup,
+    world.depthRingGroup,
+  ]);
+  // Look-up QA may hide these for the main camera — still need them in the TIR cube
+  envMap.setShownDuringCapture([world.seabed, world.kelpGroup, world.waterGroup]);
+  const surfMat0 = world.surfaceMaterial ?? world.surface.material;
+  if (surfMat0?.uniforms?.uEnvMap) {
+    surfMat0.uniforms.uEnvMap.value = envMap.texture;
+    surfMat0.uniforms.uEnvMix.value = budgets.envMapMix ?? envMap.budgets.envMix;
+    surfMat0.uniforms.uEnvReady.value = 0;
+  }
+
   function setTurbidity(value) {
     turbidity = clampTurbidity(value);
   }
@@ -134,16 +156,21 @@ export function createAtmosphere(opts) {
     const surfMat = world.surfaceMaterial ?? world.surface.material;
     if (surfMat?.uniforms) {
       const { mulB, mulG } = spectralMul(depth, turbidity);
-      // Keep sky disc brighter than lit TIR mirror even at mid depth
-      surfMat.uniforms.uSkyLum.value = THREE.MathUtils.clamp(0.62 * mulB + 0.28 * mulG, 0.28, 0.95);
-      surfMat.uniforms.uSkyZenith.value.setHex(depth < 12 ? 0xd8eefc : 0xa8c8e0);
-      surfMat.uniforms.uSkyHorizon.value.setHex(depth < 12 ? 0x9ec8d4 : 0x5a90a4);
+      // Keep sky disc a bright porthole vs TIR at mid/deep (no inverted dark orb)
+      surfMat.uniforms.uSkyLum.value = THREE.MathUtils.clamp(0.78 * mulB + 0.32 * mulG, 0.48, 1.05);
+      surfMat.uniforms.uSkyZenith.value.setHex(depth < 12 ? 0xe8f6ff : depth < 20 ? 0xc8e0f0 : 0xa8c8e0);
+      surfMat.uniforms.uSkyHorizon.value.setHex(depth < 12 ? 0xb8dce8 : depth < 20 ? 0x88b8c8 : 0x6a98a8);
       surfMat.uniforms.uTurbidity.value = turbidity;
       surfMat.uniforms.uDepth.value = depth;
       surfMat.uniforms.uOpacity.value = THREE.MathUtils.clamp(snellOp + 0.2 * (1 - Math.min(1, depth / 18)), 0.04, 0.9);
-      // Enough tilt for ripples across disc + mirror; disc shape stays analytic
+      // Analytic wave tilt — enough rim wobble without faceted crystal look
       if (surfMat.uniforms.uWaveTilt) {
-        surfMat.uniforms.uWaveTilt.value = THREE.MathUtils.clamp(0.32 + depth / 90, 0.32, 0.5);
+        surfMat.uniforms.uWaveTilt.value = THREE.MathUtils.clamp(0.55 + depth / 140, 0.55, 0.72);
+      }
+      if (surfMat.uniforms.uEnvMix) {
+        // Cube adds rock/kelp silhouette; procedural carries most of the mirror read
+        const depthFade = 1 - Math.min(0.35, depth / 50);
+        surfMat.uniforms.uEnvMix.value = (budgets.envMapMix ?? 0.85) * depthFade;
       }
       // Lit TIR under-color tracks fog/depth (not a black planet-cap void)
       const fogHex = fogColorAtDepth(depth, turbidity).hex;
@@ -229,10 +256,16 @@ export function createAtmosphere(opts) {
 
   function updateFx(dt, time, diverPos) {
     const px = diverPos?.x ?? 0;
+    const py = diverPos?.y ?? -5;
     const pz = diverPos?.z ?? 0;
 
     const surfMat = world.surfaceMaterial ?? world.surface.material;
     if (surfMat?.uniforms?.uTime) surfMat.uniforms.uTime.value = time;
+    // Refresh underwater cubemap (throttled by tier). Keep seabed visible for capture.
+    const didEnv = envMap.update(time, { x: px, y: py, z: pz });
+    if (didEnv && surfMat?.uniforms?.uEnvReady) {
+      surfMat.uniforms.uEnvReady.value = 1;
+    }
     const causMat = world.causticMaterial ?? world.causticPlane.material;
     if (causMat?.uniforms?.uTime) causMat.uniforms.uTime.value = time;
     world.causticPlane.position.x = px * 0.15;
@@ -284,6 +317,16 @@ export function createAtmosphere(opts) {
     update,
     updateFx,
     world,
+    envMap,
+    /** Force a cubemap refresh (visual QA / depth jumps). */
+    refreshEnvMap(diverPos) {
+      envMap.forceUpdate();
+      const pos = diverPos || { x: 0, y: -5, z: 0 };
+      const did = envMap.update(1e9, pos, { force: true });
+      const surfMat = world.surfaceMaterial ?? world.surface.material;
+      if (did && surfMat?.uniforms?.uEnvReady) surfMat.uniforms.uEnvReady.value = 1;
+      return did;
+    },
     setTurbidity,
     getTurbidity: () => turbidity,
     quality: budgets,

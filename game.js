@@ -457,17 +457,36 @@ function updateDiverAnim(dt) {
 
 /** Visual-QA override: null = normal OTS, "ots" = locked closer OTS, "lookup" = Snell. */
 let qaCameraMode = null;
+/** Degrees off nadir for look-up (0 = straight up, 30 / 60 = oblique). */
+let qaLookTilt = 0;
 
 function updateCamera(dt) {
   if (qaCameraMode === "lookup" && diver) {
     // Wide FOV so ~97° Snell disc sits IN a field of lit TIR mirror (not a planet filling the frame).
     const d = Math.max(2.5, state.depth);
-    const bias = d * 0.22; // offset so more mirror reads on one side
-    camera.up.set(0, 0, -1);
+    const tiltRad = (qaLookTilt || 0) * (Math.PI / 180);
+    const bias = d * 0.18;
     camera.position.set(diver.position.x, diver.position.y + 0.12, diver.position.z);
-    camera.lookAt(diver.position.x + bias * 0.55, 0.05, diver.position.z + bias * 0.4);
-    // Much wider than 97°: disc smaller in frame + TIR mirror visible around it
-    camera.fov = Math.min(142, 122 + d * 1.15); // ~128° @5m → ~139° @15m — disc in mirror field
+    // lookTilt=0 → nadir up; 30/60 → oblique through the window into the mirror ring
+    if (tiltRad < 0.02) {
+      camera.up.set(0, 0, -1);
+      camera.lookAt(
+        diver.position.x + bias * 0.55,
+        Math.min(0.8, diver.position.y + d * 0.85),
+        diver.position.z + bias * 0.35
+      );
+      camera.fov = Math.min(142, 122 + d * 1.15);
+    } else {
+      // Oblique: keep lookAt on the surface plane so we don't fall off into clear-color void
+      camera.up.set(0, 1, 0);
+      const lateral = Math.tan(tiltRad) * d * 1.15;
+      camera.lookAt(
+        diver.position.x + lateral,
+        0.02,
+        diver.position.z + bias * 0.2
+      );
+      camera.fov = Math.min(118, 92 + d * 0.55 + (1.0 - Math.min(tiltRad / 1.2, 1.0)) * 18);
+    }
     camera.updateProjectionMatrix();
     if (renderer) {
       renderer.toneMappingExposure = Math.min(renderer.toneMappingExposure, 0.85);
@@ -483,7 +502,7 @@ function updateCamera(dt) {
     if (w?.kelpGroup) w.kelpGroup.visible = false;
     if (w?.depthRingGroup) w.depthRingGroup.visible = false;
     if (w?.waterGroup) w.waterGroup.visible = false;
-    // Seabed mesh off — TIR mirror is painted in-shader (avoids planet-framing rocks)
+    // Hide seabed from main camera (opaque water covers FOV); cubemap still captures it
     if (w?.seabed) w.seabed.visible = false;
     lookReady = false;
     return;
@@ -656,6 +675,23 @@ async function boot() {
   if (created.source) {
     console.info(`[character] diver source: ${created.source}`);
   }
+  // Keep diver / snow / FX out of the TIR cubemap
+  atmosphere?.envMap?.setHiddenDuringCapture([
+    atmosphere.world.surface,
+    atmosphere.world.surfaceHalo,
+    atmosphere.world.causticPlane,
+    atmosphere.world.snowNear,
+    atmosphere.world.snowFar,
+    atmosphere.world.causticGroup,
+    atmosphere.world.shaftGroup,
+    atmosphere.world.depthRingGroup,
+    diver,
+  ]);
+  atmosphere?.envMap?.setShownDuringCapture([
+    atmosphere.world.seabed,
+    atmosphere.world.kelpGroup,
+    atmosphere.world.waterGroup,
+  ]);
   if (!contextLost) startBtn.disabled = false;
 
   atmosphere?.update(1, diver.position);
@@ -723,9 +759,17 @@ window.__depth3d = {
   },
   /**
    * Visual QA framing for water-port shots.
-   * mode: "ots" | "lookup"; hideHud cleans chrome for media.
+   * mode: "ots" | "lookup"; lookTilt degrees off nadir (0/30/60);
+   * hideHud cleans chrome for media.
    */
-  setVisualQa({ depth, mode = "ots", yaw = 0.35, pitch = 0.55, hideHud = true } = {}) {
+  setVisualQa({
+    depth,
+    mode = "ots",
+    yaw = 0.35,
+    pitch = 0.55,
+    lookTilt = 0,
+    hideHud = true,
+  } = {}) {
     if (!diver) return;
     if (!state.playing) {
       state.playing = true;
@@ -739,6 +783,7 @@ window.__depth3d = {
       speedReadout?.classList.remove("hidden-until-play");
     }
     qaCameraMode = mode === "lookup" ? "lookup" : mode === "ots" ? "ots" : null;
+    qaLookTilt = Number(lookTilt) || 0;
     if (depth != null) {
       state.depth = depth;
       state.maxDepth = Math.max(state.maxDepth, depth);
@@ -753,6 +798,8 @@ window.__depth3d = {
     applyDiverOrientation();
     lookReady = false;
     atmosphere?.update(state.depth, diver.position);
+    // Force TIR cubemap so look-up mirror has seabed on first frame
+    atmosphere?.refreshEnvMap?.(diver.position);
     updateCamera(1 / 60);
     updateHud();
     if (hideHud) {
@@ -765,8 +812,22 @@ window.__depth3d = {
   },
   clearVisualQa() {
     qaCameraMode = null;
+    qaLookTilt = 0;
     document.getElementById("hud")?.classList.remove("hidden");
     lookReady = false;
+  },
+  /** Atmosphere hook for e2e / QA (env map budgets, tier). */
+  getAtmosphereMeta() {
+    return {
+      quality: atmosphere?.qualityTier,
+      relativeCost: atmosphere?.relativeCost,
+      envMapSize: atmosphere?.envMap?.budgets?.size,
+      envMapIntervalSec: atmosphere?.envMap?.budgets?.intervalSec,
+      envReady: Boolean(
+        atmosphere?.world?.surfaceMaterial?.uniforms?.uEnvReady?.value ||
+          atmosphere?.world?.surface?.material?.uniforms?.uEnvReady?.value
+      ),
+    };
   },
   forceBlackout() {
     state.o2 = 0;
