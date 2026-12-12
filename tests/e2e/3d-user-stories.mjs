@@ -245,14 +245,60 @@ async function run() {
           `US-3D-09: mute overlaps controls at ${vp.name} mute×thrust=${muteThrust} mute×stick=${muteStick} ${JSON.stringify(boxes)}`
         );
       }
-      // Click must hit mute without force (Playwright fails if intercepted)
+      const hit = await page.evaluate(() => {
+        const mute = document.getElementById("mute-btn");
+        const r = mute.getBoundingClientRect();
+        const cx = r.x + r.width / 2;
+        const cy = r.y + r.height / 2;
+        const top = document.elementFromPoint(cx, cy);
+        const stack = document.elementsFromPoint(cx, cy).slice(0, 5).map((el) => ({
+          id: el.id || null,
+          tag: el.tagName,
+          pe: getComputedStyle(el).pointerEvents,
+        }));
+        return {
+          id: top?.id || null,
+          tag: top?.tagName || null,
+          pe: top ? getComputedStyle(top).pointerEvents : null,
+          parent: mute.parentElement?.id || null,
+          stack,
+        };
+      });
+      if (hit.id !== "mute-btn") {
+        throw new Error(
+          `US-3D-09: elementFromPoint at mute center is ${JSON.stringify(hit)} @ ${vp.name}`
+        );
+      }
+      if (hit.parent !== "app") {
+        throw new Error(
+          `US-3D-09: mute must be outside #hud (parent=${hit.parent}) @ ${vp.name}`
+        );
+      }
+      // Pause rAF: software GL (~few fps) starves Playwright actionability and looks like
+      // "click intercepted" even when elementFromPoint is mute.
+      await page.evaluate(() => window.__depth3d.setPaused(true));
+      const pressed0 = await page.getAttribute("#mute-btn", "aria-pressed");
+      const t0 = Date.now();
       await page.click("#mute-btn", { timeout: 5000 });
       await page.click("#mute-btn", { timeout: 5000 }); // restore
+      const clickMs = Date.now() - t0;
+      const pressed1 = await page.getAttribute("#mute-btn", "aria-pressed");
+      await page.evaluate(() => window.__depth3d.setPaused(false));
+      if (pressed1 !== pressed0) {
+        throw new Error(
+          `US-3D-09: mute did not restore aria-pressed (${pressed0}→${pressed1}) @ ${vp.name}`
+        );
+      }
+      if (clickMs > 2500) {
+        throw new Error(
+          `US-3D-09: mute clicks too slow (${clickMs}ms) while paused @ ${vp.name}`
+        );
+      }
       shots.push({
         id: "US-3D-09",
         file: await collect.shot(`US-3D-09-mute-${vp.name}`),
       });
-      console.log(`US-3D-09 ok — mute clear @ ${vp.name}`);
+      console.log(`US-3D-09 ok — mute clear @ ${vp.name} (${clickMs}ms)`);
     }
 
     // US-3D-10 — coach / touch-hint clear of Aim·Kick on phone sizes

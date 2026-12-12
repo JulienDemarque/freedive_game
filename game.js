@@ -81,6 +81,8 @@ const webglRetryBtn = document.getElementById("webgl-retry-btn");
 let contextLost = false;
 /** @type {boolean} */
 let webglAvailable = true;
+/** @type {boolean} */
+let loopPaused = false;
 /** @type {number} */
 let rafId = 0;
 
@@ -567,7 +569,7 @@ const clock = new THREE.Clock();
 
 function frame() {
   rafId = requestAnimationFrame(frame);
-  if (contextLost || !renderer || !diver) return;
+  if (contextLost || !renderer || !diver || loopPaused) return;
 
   const dt = Math.min(clock.getDelta(), 0.05);
   state.time += dt;
@@ -727,6 +729,15 @@ window.__depth3d = {
     return tryRestoreWebgl();
   },
   isContextLost: () => contextLost || !webglAvailable,
+  /** Pause sim/render (e2e): SwiftShader ~few fps starves Playwright click actionability. */
+  setPaused(paused) {
+    loopPaused = Boolean(paused);
+    if (!loopPaused) clock.getDelta();
+  },
+  isPaused: () => loopPaused,
+  toggleMute() {
+    audioBed.toggleMute();
+  },
   /** Drive steer/thrust without relying on OS key repeat in headless CI. */
   setInput({ steerX, steerY, thrust } = {}) {
     if (steerX != null) input.steerX = steerX;
