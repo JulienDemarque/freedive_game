@@ -229,16 +229,14 @@ vec3 sampleSky(vec3 dir) {
   return softClampSky(max(sky, vec3(0.0)));
 }
 
-// High-contrast wave luminance — must be obvious across disc AND mirror
+// Organic wave luminance (fbm + soft swell) — avoid honeycomb/cell grids
 float surfaceRipple(vec3 Nup) {
   float tilt = length(Nup.xz);
-  float w1 = sin(vGridXZ.x * 0.7 + uTime * 1.15);
-  float w2 = sin(dot(vGridXZ, vec2(0.71, 0.71)) * 1.05 - uTime * 1.35);
-  float w3 = sin(dot(vGridXZ, vec2(-0.4, 0.92)) * 1.55 + uTime * 0.95);
-  float swell = 0.5 * w1 + 0.35 * w2 + 0.25 * w3;
-  float fine = vnoise(vGridXZ * 0.9 + uTime * 0.22) - 0.5;
-  // Remap to a wide luminance range so ripples survive softClamp/ACES
-  return clamp(0.62 + 0.2 * clamp(Nup.y, 0.0, 1.0) - 0.28 * tilt + 0.28 * swell + 0.14 * fine, 0.4, 1.35);
+  float swell = 0.55 * sin(vGridXZ.x * 0.35 + uTime * 0.7)
+              + 0.45 * sin(dot(vGridXZ, vec2(0.65, 0.75)) * 0.42 - uTime * 0.85);
+  float organic = fbm2(vGridXZ * 0.22 + uTime * 0.08) - 0.35;
+  float fine = vnoise(vGridXZ * 0.55 + uTime * 0.15) - 0.5;
+  return clamp(0.7 + 0.18 * clamp(Nup.y, 0.0, 1.0) - 0.22 * tilt + 0.18 * swell + 0.35 * organic + 0.1 * fine, 0.48, 1.25);
 }
 
 vec3 waveModulateSky(vec3 sky, vec3 Nup, vec3 Tdir) {
@@ -357,10 +355,10 @@ void main() {
     col = mix(sky, tir, fMix);
     col = mix(tir, col, edgeBlend);
 
-    // Thin bright rim (very subtle — avoid glowing planet ring)
+    // Soft refraction brightening at the critical edge (no neon planet ring)
     float rimDist = abs(cosi - cosCrit) / max(edgeW, 1e-4);
-    float rim = exp(-rimDist * rimDist * 5.0) * edgeBlend * (1.0 - smoothstep(0.8, 1.0, edgeBlend));
-    col += vec3(0.7, 0.9, 1.05) * rim * 0.18;
+    float rim = exp(-rimDist * rimDist * 6.0) * edgeBlend * (1.0 - smoothstep(0.75, 1.0, edgeBlend));
+    col += vec3(0.55, 0.75, 0.9) * rim * 0.1;
     if (uChroma > 0.5) {
       vec3 warm = col * vec3(1.1, 0.95, 0.9);
       vec3 cool = col * vec3(0.92, 0.97, 1.08);
