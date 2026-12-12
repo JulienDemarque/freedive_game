@@ -36,8 +36,8 @@ export function createWorld2d(seed = 42) {
 
   // Kelp / frond silhouettes — include a shallow band so surface frames aren't empty
   const kelp = [];
-  for (let i = 0; i < 48; i++) {
-    const band = i % 4;
+  for (let i = 0; i < 56; i++) {
+    const band = i % 5;
     const baseY =
       band === 0
         ? -(0.8 + rng() * 10)
@@ -45,27 +45,31 @@ export function createWorld2d(seed = 42) {
           ? -(10 + rng() * 16)
           : band === 2
             ? -(26 + rng() * 22)
-            : -(50 + rng() * 28);
+            : band === 3
+              ? -(50 + rng() * 35)
+              : -(95 + rng() * 45);
     kelp.push({
       x: (rng() - 0.5) * 58,
       baseY,
       h: 4.5 + rng() * 12,
       phase: rng() * Math.PI * 2,
       lean: (rng() - 0.5) * 0.6,
-      band: band === 0 ? 0 : band === 1 ? 0 : band === 2 ? 1 : 2,
+      band: band <= 1 ? 0 : band === 2 ? 1 : 2,
       near: band === 0,
     });
   }
 
   const rocks = [];
-  for (let i = 0; i < 22; i++) {
-    const band = i % 3;
+  for (let i = 0; i < 26; i++) {
+    const band = i % 4;
     const y =
       band === 0
         ? -(8 + rng() * 16)
         : band === 1
           ? -(24 + rng() * 24)
-          : -(50 + rng() * 30);
+          : band === 2
+            ? -(50 + rng() * 40)
+            : -(100 + rng() * 40);
     rocks.push({
       x: (rng() - 0.5) * 62,
       y,

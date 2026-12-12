@@ -11,7 +11,7 @@ Later phases add: flow field, fixed clock, seeded RNG, session FSM, save schema 
 
 ## Public barrel (`index.js`)
 
-`math`, `constants`, `buoyancy`, `breath`, `physics`, `kick-math`.
+`math`, `constants`, `profiles`, `buoyancy`, `breath`, `physics`, `kick-math`.
 
 ## May import
 

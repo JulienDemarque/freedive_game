@@ -19,6 +19,7 @@ When you add a new user story or change user-facing behavior, update this list *
 | US-3D-09 | Sound mute hit target is free of Kick/Aim overlap (phone + desktop) | `tests/e2e/3d-user-stories.mjs` |
 | US-3D-10 | Coach / touch-hint stay clear of Aim·Kick and safe areas (390×844, 360×640, landscape) | `tests/e2e/3d-user-stories.mjs` |
 | US-3D-11 | WebGL context loss shows fallback + Retry; restore recovers; Dive is never a dead primary CTA | `tests/e2e/3d-user-stories.mjs` |
+| US-3D-12 | Title screen diver profile (Beginner / Intermediate / Pro) is selectable and persists | `tests/e2e/3d-user-stories.mjs` |
 
 ## 2D game (`/2d` — `tests/e2e/2d-user-stories.mjs`)
 
@@ -33,3 +34,4 @@ When you add a new user story or change user-facing behavior, update this list *
 | US-2D-07 | Blackout shows fail panel | `tests/e2e/2d-user-stories.mjs` |
 | US-2D-08 | Retry after blackout starts a new dive | `tests/e2e/2d-user-stories.mjs` |
 | US-2D-09 | Diver reads as human streamline sprite (stations + skin pixels; mesh-deformed concept art) | `tests/e2e/2d-user-stories.mjs` |
+| US-2D-10 | Title screen diver profile (Beginner / Intermediate / Pro) is selectable and persists | `tests/e2e/2d-user-stories.mjs` |

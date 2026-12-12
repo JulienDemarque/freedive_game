@@ -77,19 +77,19 @@ export function spectralMul(depth, turbidity = 0) {
   };
 }
 
-export function depthFactor(depth, maxVisualDepth = 90) {
+export function depthFactor(depth, maxVisualDepth = 150) {
   const linear = clamp(depth / maxVisualDepth, 0, 1);
   return Math.pow(linear, 0.7);
 }
 
-/** Band weights for 5 / 25 / 50 m place identity */
+/** Band weights for 5 / 25 / 50 / 130 m place identity */
 export function depthBands(depth) {
   return {
     t: depthFactor(depth),
     shallow: smoothstep(0, 12, depth),
     mid: smoothstep(12, 32, depth),
     deep: smoothstep(32, 62, depth),
-    abyss: smoothstep(48, 88, depth),
+    abyss: smoothstep(48, 130, depth),
   };
 }
 
@@ -119,14 +119,15 @@ export function fogColorAtDepth(depth, turbidity = 0) {
   if (depth <= 5) lum = lerp(205, 188, depth / 5);
   else if (depth <= 25) lum = lerp(188, 52, (depth - 5) / 20);
   else if (depth <= 50) lum = lerp(52, 12, (depth - 25) / 25);
-  else lum = lerp(12, 7, clamp((depth - 50) / 40, 0, 1));
+  else if (depth <= 90) lum = lerp(12, 6, (depth - 50) / 40);
+  else lum = lerp(6, 4, clamp((depth - 90) / 60, 0, 1));
 
   let r = shareR * lum * 3;
   let g = shareG * lum * 3;
   let b = shareB * lum * 3;
 
   // Soft pull toward #030B14 so abyss stays blue residual, not purple/grey
-  const deepMix = smoothstep(40, 70, depth);
+  const deepMix = smoothstep(40, 110, depth);
   r = lerp(r, 0x03, deepMix);
   g = lerp(g, 0x0b, deepMix);
   b = lerp(b, 0x14, deepMix);
@@ -160,8 +161,8 @@ export function fogDensityAtDepth(depth, turbidity = 0) {
   } else if (depth < 60) {
     density = lerp(0.030, 0.038, smoothstep(35, 60, depth));
   } else {
-    // Hold / slight thicken — never clear the abyss
-    density = lerp(0.038, 0.042, smoothstep(60, 90, depth));
+    // Hold / slight thicken — never clear the abyss (covers elite CWT depths)
+    density = lerp(0.038, 0.045, smoothstep(60, 140, depth));
   }
   density *= 1 + 0.6 * clamp(turbidity, 0, 1);
   return density;
@@ -249,10 +250,10 @@ export function sunIntensityAtDepth(depth, turbidity = 0) {
   return clamp(1.55 * mulB * beam, 0.05, 1.7);
 }
 
-/** Mild eye-adapt exposure — floor ~0.5, not a second sun */
+/** Mild eye-adapt exposure — floor ~0.45 at elite depths, not a second sun */
 export function exposureAtDepth(depth) {
-  const f = clamp(depth / 55, 0, 1);
-  return lerp(1.18, 0.55, Math.pow(f, 0.85));
+  const f = clamp(depth / 90, 0, 1);
+  return lerp(1.18, 0.45, Math.pow(f, 0.85));
 }
 
 /**
@@ -300,7 +301,9 @@ export function midGlowScale(depth) {
 
 /** Abyss fill — dim blue readability floor (secondary to sun collapse) */
 export function abyssGlowScale(depth) {
-  return smoothstep(28, 48, depth) * 0.55;
+  const rise = smoothstep(28, 48, depth);
+  const deepHold = 0.55 + 0.2 * smoothstep(70, 130, depth);
+  return rise * deepHold;
 }
 
 /** Keep diver readable: hemi/ambient/exposure never collapse mid-column */

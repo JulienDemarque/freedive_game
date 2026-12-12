@@ -2,6 +2,7 @@
 
 export * from "./math.js";
 export * from "./constants.js";
+export * from "./profiles.js";
 export * from "./buoyancy.js";
 export * from "./breath.js";
 export * from "./physics.js";

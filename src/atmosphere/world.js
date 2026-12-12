@@ -95,15 +95,16 @@ export function createWorld(opts) {
   const waterGroup = new THREE.Group();
   scene.add(waterGroup);
 
+  // Tall enough for MAX_VISUAL_DEPTH ≈ 150 m (elite CWT range + margin).
   const column = new THREE.Mesh(
-    new THREE.CylinderGeometry(34, 44, 140, budgets.tier === "low" ? 32 : 64, 1, true),
+    new THREE.CylinderGeometry(34, 48, 210, budgets.tier === "low" ? 32 : 64, 1, true),
     new THREE.MeshBasicMaterial({
       map: makeGradientTexture(),
       side: THREE.BackSide,
       fog: false,
     })
   );
-  column.position.y = -66;
+  column.position.y = -100;
   waterGroup.add(column);
 
   const waterSurface = createWaterSurface({
@@ -238,7 +239,7 @@ export function createWorld(opts) {
   });
 
   const bedSeg = budgets.tier === "low" ? 40 : 72;
-  seabed.add(makeTerrainDisk(54, bedSeg, 3.2, -90, deepBedMat));
+  seabed.add(makeTerrainDisk(54, bedSeg, 3.2, -148, deepBedMat));
   seabed.add(makeTerrainDisk(28, Math.max(24, bedSeg - 24), 2.4, -38, bedMat));
   const reef = new THREE.Mesh(
     new THREE.IcosahedronGeometry(9, 1),
@@ -264,7 +265,7 @@ export function createWorld(opts) {
     const rad = 6 + Math.random() * 22;
     rock.position.set(
       Math.cos(ang) * rad,
-      deep ? -40 - Math.random() * 45 : -8 - Math.random() * 32,
+      deep ? -55 - Math.random() * 85 : -8 - Math.random() * 32,
       Math.sin(ang) * rad
     );
     rock.rotation.set(Math.random(), Math.random(), Math.random());
@@ -283,7 +284,7 @@ export function createWorld(opts) {
     const rad = 5 + Math.random() * 18;
     blob.position.set(
       Math.cos(ang) * rad,
-      deep ? -42 - Math.random() * 30 : -10 - Math.random() * 26,
+      deep ? -60 - Math.random() * 70 : -10 - Math.random() * 26,
       Math.sin(ang) * rad
     );
     blob.scale.set(1, 1.4 + Math.random(), 1);
@@ -312,7 +313,7 @@ export function createWorld(opts) {
     fish.rotation.z = -Math.PI / 2;
     fish.position.set(
       (Math.random() - 0.5) * 26,
-      deep ? -35 - Math.random() * 40 : -4 - Math.random() * 30,
+      deep ? -40 - Math.random() * 90 : -4 - Math.random() * 30,
       (Math.random() - 0.5) * 26
     );
     fish.userData = {
@@ -350,7 +351,7 @@ export function createWorld(opts) {
     );
     trail.position.y = -0.7;
     jelly.add(trail);
-    jelly.position.set((Math.random() - 0.5) * 20, -20 - Math.random() * 45, (Math.random() - 0.5) * 20);
+    jelly.position.set((Math.random() - 0.5) * 20, -20 - Math.random() * 100, (Math.random() - 0.5) * 20);
     jelly.userData = {
       kind: "jelly",
       speed: 0.25 + Math.random() * 0.4,
@@ -362,8 +363,8 @@ export function createWorld(opts) {
     fishGroup.add(jelly);
   }
 
-  const snowNear = makeSnow(budgets.snowNear, 0.09, 0.55, 0xe8fff8, 42, 95);
-  const snowFar = makeSnow(budgets.snowFar, 0.045, 0.28, 0xa8d0d8, 56, 100);
+  const snowNear = makeSnow(budgets.snowNear, 0.09, 0.55, 0xe8fff8, 42, 155);
+  const snowFar = makeSnow(budgets.snowFar, 0.045, 0.28, 0xa8d0d8, 56, 160);
   scene.add(snowNear);
   scene.add(snowFar);
 
@@ -376,6 +377,8 @@ export function createWorld(opts) {
     { d: 40, opacity: 0.08, color: 0x3a78a0 },
     { d: 50, opacity: 0.07, color: 0x2a5888 },
     { d: 70, opacity: 0.05, color: 0x1a3860 },
+    { d: 100, opacity: 0.04, color: 0x122848 },
+    { d: 130, opacity: 0.035, color: 0x0c1830 },
   ]) {
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(12 + band.d * 0.05, 0.04, 8, budgets.tier === "low" ? 32 : 56),

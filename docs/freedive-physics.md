@@ -223,4 +223,4 @@ Keep distinct O₂ (fuel) vs CO₂ (urge). MDR mildly slows O₂ use and lowers 
 | `FREEFALL_DEPTH = 22` (`constants.js`) | OK | Neutral band midpoint |
 | `buoyancyAt()` + `lungVolumeRatio()` (`buoyancy.js`) | Boyle + **RV floor** | Correct shape — do not remove the clamp |
 | `THRUST_FORCE = 14`, `MAX_SPEED = 12` | Too hot | Yields ~6 m/s HUD — retune per [`game-tuning.md`](./game-tuning.md) |
-| Breath / MDR (`breath.js`) | Feel-first | Align with §4; consider ascent risk later |
+| Breath / MDR (`breath.js` + `profiles.js`) | Profiled stores + MDR + depth pO₂ / SWB bump | Beginner ≥60 s glide; pro ~130 m / 3.5–4.5 min budget |

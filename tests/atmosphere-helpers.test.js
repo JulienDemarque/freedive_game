@@ -42,9 +42,9 @@ import {
 describe("depthFactor", () => {
   it("is 0 at surface and rises sub-linearly", () => {
     expect(depthFactor(0)).toBe(0);
-    expect(depthFactor(90)).toBeCloseTo(1, 5);
-    expect(depthFactor(45)).toBeGreaterThan(0.4);
-    expect(depthFactor(45)).toBeLessThan(0.7);
+    expect(depthFactor(150)).toBeCloseTo(1, 5);
+    expect(depthFactor(75)).toBeGreaterThan(0.4);
+    expect(depthFactor(75)).toBeLessThan(0.7);
   });
 });
 

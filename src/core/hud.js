@@ -23,8 +23,11 @@ export function bindHud(doc = document) {
     hrPulse: doc.getElementById("hr-pulse"),
     hrBpm: doc.getElementById("hr-bpm"),
     depthEl: doc.getElementById("depth-m"),
+    diveTimeEl: doc.getElementById("dive-s"),
+    timeReadout: doc.getElementById("time-readout"),
     speedEl: doc.getElementById("speed-ms"),
     speedReadout: doc.getElementById("speed-readout"),
+    profilePicker: doc.getElementById("profile-picker"),
     hint: doc.getElementById("hint"),
     fail: doc.getElementById("fail"),
     failDepth: doc.getElementById("fail-depth"),
@@ -177,9 +180,24 @@ export function pulseKickFeedback(hud, thrust, host = null) {
 }
 
 /**
+ * Sync profile picker buttons to the active id.
+ * @param {ReturnType<typeof bindHud>} hud
+ * @param {string} profileId
+ */
+export function setProfileVisual(hud, profileId) {
+  const picker = hud.profilePicker;
+  if (!picker) return;
+  for (const btn of picker.querySelectorAll("[data-profile]")) {
+    const on = btn.getAttribute("data-profile") === profileId;
+    btn.setAttribute("aria-checked", on ? "true" : "false");
+    btn.classList.toggle("active", on);
+  }
+}
+
+/**
  * Refresh meters from gameplay state.
  * @param {ReturnType<typeof bindHud>} hud
- * @param {{ o2: number, co2: number, hr: number, mdr: number, depth: number, speed: number }} state
+ * @param {{ o2: number, co2: number, hr: number, mdr: number, depth: number, speed: number, diveTime?: number }} state
  */
 export function updateHud(hud, state) {
   const o2 = clamp(state.o2, 0, 1);
@@ -212,5 +230,8 @@ export function updateHud(hud, state) {
   }
 
   if (hud.depthEl) hud.depthEl.textContent = state.depth.toFixed(1);
+  if (hud.diveTimeEl && state.diveTime != null) {
+    hud.diveTimeEl.textContent = String(Math.max(0, Math.floor(state.diveTime)));
+  }
   if (hud.speedEl) hud.speedEl.textContent = state.speed.toFixed(1);
 }
