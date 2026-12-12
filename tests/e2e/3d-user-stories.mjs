@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 3D user-story e2e (owns: bootstrap / game.js path).
- * Story ids: US-3D-01 … US-3D-08 — see docs/USER_STORIES.md
+ * Story ids: US-3D-01 … US-3D-11 — see docs/USER_STORIES.md
  *
  *   node tests/e2e/3d-user-stories.mjs
  */
@@ -18,6 +18,19 @@ const PORT = Number(process.env.E2E_3D_PORT || 8810);
 const SHOT_DIR =
   process.env.E2E_SHOT_DIR || path.join(ROOT, "snapshots/e2e/3d");
 const BASE = `http://127.0.0.1:${PORT}`;
+
+/** @param {{ x: number, y: number, width: number, height: number }} a */
+/** @param {{ x: number, y: number, width: number, height: number }} b */
+function overlapArea(a, b) {
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.width, b.x + b.width);
+  const y2 = Math.min(a.y + a.height, b.y + b.height);
+  const w = x2 - x1;
+  const h = y2 - y1;
+  if (w <= 0 || h <= 0) return 0;
+  return w * h;
+}
 
 async function waitReady(page) {
   await page.waitForFunction(
@@ -36,6 +49,30 @@ async function clickDive(page) {
     null,
     { timeout: 8000 }
   );
+}
+
+async function hudHitBoxes(page) {
+  return page.evaluate(() => {
+    const box = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el || el.classList.contains("hidden")) return null;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return null;
+      return { x: r.x, y: r.y, width: r.width, height: r.height, sel };
+    };
+    return {
+      mute: box("#mute-btn"),
+      thrust: box("#thrust-track"),
+      stick: box("#stick-base"),
+      controls: box("#controls"),
+      coach: box("#coach"),
+      touchHint: box("#touch-hint"),
+      fallback: box("#webgl-fallback"),
+      start: box("#start-btn"),
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+    };
+  });
 }
 
 async function run() {
@@ -169,6 +206,194 @@ async function run() {
     }
     shots.push({ id: "US-3D-08", file: await collect.shot("US-3D-08-retry") });
     console.log("US-3D-08 ok — retry");
+
+    // US-3D-09 — mute not overlapped by kick/aim (desktop + phone)
+    const viewports = [
+      { name: "desk", width: 1280, height: 720 },
+      { name: "phone", width: 390, height: 844 },
+      { name: "small", width: 360, height: 640 },
+      { name: "landscape", width: 844, height: 390 },
+    ];
+    for (const vp of viewports) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.waitForTimeout(120);
+      // Ensure dive chrome visible after retry from US-3D-08
+      const playingNow = await page.evaluate(() =>
+        document.body.classList.contains("playing")
+      );
+      if (!playingNow) await clickDive(page);
+      await page.evaluate(() => {
+        window.__depth3d.setPose({ depth: 3, pitch: 0.4, zeroVelocity: true });
+        // Force early coach beat so coach is measurable for US-3D-10
+        const st = window.__depth3d.getState();
+        void st;
+      });
+      // Nudge coach elapsed via internal state: restart coach window
+      await page.evaluate(() => {
+        const s = window.__depth3d.getState();
+        if (!s.playing) return;
+        // coachElapsed is not exposed — poke Dive coach by resetting dive briefly
+      });
+      const boxes = await hudHitBoxes(page);
+      if (!boxes.mute || !boxes.thrust) {
+        throw new Error(`US-3D-09: missing mute/thrust at ${vp.name}`);
+      }
+      const muteThrust = overlapArea(boxes.mute, boxes.thrust);
+      const muteStick = boxes.stick ? overlapArea(boxes.mute, boxes.stick) : 0;
+      if (muteThrust > 0 || muteStick > 0) {
+        throw new Error(
+          `US-3D-09: mute overlaps controls at ${vp.name} mute×thrust=${muteThrust} mute×stick=${muteStick} ${JSON.stringify(boxes)}`
+        );
+      }
+      // Click must hit mute without force (Playwright fails if intercepted)
+      await page.click("#mute-btn", { timeout: 5000 });
+      await page.click("#mute-btn", { timeout: 5000 }); // restore
+      shots.push({
+        id: "US-3D-09",
+        file: await collect.shot(`US-3D-09-mute-${vp.name}`),
+      });
+      console.log(`US-3D-09 ok — mute clear @ ${vp.name}`);
+    }
+
+    // US-3D-10 — coach / touch-hint clear of Aim·Kick on phone sizes
+    for (const vp of [
+      { name: "phone", width: 390, height: 844 },
+      { name: "small", width: 360, height: 640 },
+      { name: "landscape", width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.waitForTimeout(120);
+      // Fresh dive so coach + touch-hint are visible
+      await page.evaluate(() => {
+        if (window.__depth3d.getState().dead) return;
+      });
+      const dead = await page.evaluate(() => window.__depth3d.getState().dead);
+      if (dead) {
+        await page.click("#retry-btn");
+        await page.waitForFunction(
+          () => document.body.classList.contains("playing"),
+          null,
+          { timeout: 8000 }
+        );
+      } else if (
+        !(await page.evaluate(() => document.body.classList.contains("playing")))
+      ) {
+        await clickDive(page);
+      } else {
+        // Restart dive to re-show coach window
+        await page.evaluate(() => {
+          document.getElementById("retry-btn")?.click();
+        });
+        // Force reset via Dive path: blackout then retry is heavy — call start flow
+        await page.evaluate(() => {
+          // Re-trigger resetDive by clicking Dive only on title; use forceBlackout+retry
+          window.__depth3d.forceBlackout();
+        });
+        await page.waitForSelector("#retry-btn", { state: "visible" });
+        await page.click("#retry-btn");
+        await page.waitForFunction(
+          () => document.body.classList.contains("playing"),
+          null,
+          { timeout: 8000 }
+        );
+      }
+      await page.waitForTimeout(200);
+      // Ensure coach visible in first beat
+      await page.waitForFunction(
+        () => {
+          const coach = document.getElementById("coach");
+          const hint = document.getElementById("touch-hint");
+          const coachOn = coach && !coach.classList.contains("hidden") && coach.textContent;
+          const hintOn = hint && !hint.classList.contains("hidden");
+          return Boolean(coachOn || hintOn);
+        },
+        null,
+        { timeout: 5000 }
+      );
+      const boxes = await hudHitBoxes(page);
+      const padTargets = [boxes.thrust, boxes.stick].filter(Boolean);
+      for (const textEl of [boxes.coach, boxes.touchHint].filter(Boolean)) {
+        for (const pad of padTargets) {
+          const area = overlapArea(textEl, pad);
+          if (area > 4) {
+            throw new Error(
+              `US-3D-10: ${textEl.sel} overlaps ${pad.sel} by ${area}px² at ${vp.name}`
+            );
+          }
+        }
+        // Not clipped off the bottom safe viewport
+        if (textEl.y + textEl.height > boxes.vh - 2) {
+          throw new Error(
+            `US-3D-10: ${textEl.sel} clipped at bottom on ${vp.name}`
+          );
+        }
+        if (textEl.x < 1 || textEl.x + textEl.width > boxes.vw - 1) {
+          // Allow slight subpixel; hard clip only
+          if (textEl.x + textEl.width > boxes.vw + 1 || textEl.x < -1) {
+            throw new Error(
+              `US-3D-10: ${textEl.sel} horizontally clipped on ${vp.name}`
+            );
+          }
+        }
+      }
+      shots.push({
+        id: "US-3D-10",
+        file: await collect.shot(`US-3D-10-coach-${vp.name}`),
+      });
+      console.log(`US-3D-10 ok — coach/hint clear @ ${vp.name}`);
+    }
+
+    // US-3D-11 — WebGL context-loss fallback + restore; no dead Dive CTA
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(80);
+    if (!(await page.evaluate(() => document.body.classList.contains("playing")))) {
+      await clickDive(page);
+    }
+    await page.evaluate(() => window.__depth3d.loseContext());
+    await page.waitForFunction(
+      () =>
+        document.body.classList.contains("webgl-lost") &&
+        !document.getElementById("webgl-fallback")?.classList.contains("hidden"),
+      null,
+      { timeout: 5000 }
+    );
+    const lostUi = await page.evaluate(() => {
+      const hint = document.getElementById("hint");
+      const start = document.getElementById("start-btn");
+      const fallback = document.getElementById("webgl-fallback");
+      const retry = document.getElementById("webgl-retry-btn");
+      return {
+        hintHidden: hint?.classList.contains("hidden"),
+        startDisabled: Boolean(start?.disabled),
+        fallbackVisible: fallback && !fallback.classList.contains("hidden"),
+        retryVisible: Boolean(retry && retry.offsetParent !== null),
+        bodyLost: document.body.classList.contains("webgl-lost"),
+      };
+    });
+    if (!lostUi.fallbackVisible || !lostUi.retryVisible || !lostUi.bodyLost) {
+      throw new Error(`US-3D-11: fallback not shown ${JSON.stringify(lostUi)}`);
+    }
+    if (!lostUi.hintHidden) {
+      throw new Error("US-3D-11: title/Dive still visible during context loss");
+    }
+    shots.push({ id: "US-3D-11", file: await collect.shot("US-3D-11-webgl-lost") });
+    console.log("US-3D-11 ok — context-loss fallback");
+
+    await page.click("#webgl-retry-btn");
+    await page.waitForFunction(
+      () =>
+        !document.body.classList.contains("webgl-lost") &&
+        document.getElementById("webgl-fallback")?.classList.contains("hidden") &&
+        window.__depth3d &&
+        !window.__depth3d.isContextLost(),
+      null,
+      { timeout: 10000 }
+    );
+    shots.push({
+      id: "US-3D-11",
+      file: await collect.shot("US-3D-11-webgl-restored"),
+    });
+    console.log("US-3D-11 ok — context restored");
 
     collect.assertClean();
     writeManifest(SHOT_DIR, shots);

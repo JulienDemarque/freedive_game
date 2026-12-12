@@ -18,6 +18,9 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+  /* Aim/Kick stack (track + gap + label + bottom pad) — keep chrome above this. */
+  --controls-clearance: calc(168px + var(--safe-bottom));
+  --hud-side-gutter: calc(132px + var(--safe-left) + var(--safe-right));
   --bg: var(--depth-abyss);
   --text: var(--brand);
   --muted: var(--mist);
@@ -465,23 +468,30 @@ button:active {
 }
 
 #coach {
+  pointer-events: none;
   position: absolute;
   left: 50%;
-  bottom: calc(132px + var(--safe-bottom));
+  bottom: calc(var(--controls-clearance) + 28px);
   transform: translateX(-50%);
-  width: min(88vw, 320px);
-  padding: 10px 4px;
+  z-index: 5;
+  box-sizing: border-box;
+  width: min(72vw, 280px);
+  max-width: calc(100vw - var(--hud-side-gutter));
+  padding: 8px 10px;
   border-radius: 0;
   background: transparent;
   border: 0;
   color: var(--brand);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.01em;
+  line-height: 1.35;
   text-align: center;
   text-shadow: 0 2px 16px rgba(0, 0, 0, 0.55);
   backdrop-filter: none;
   box-shadow: none;
+  overflow: hidden;
+  text-wrap: balance;
   animation: coachIn 320ms ease both;
 }
 
@@ -491,22 +501,28 @@ button:active {
 }
 
 #touch-hint {
+  pointer-events: none;
   position: absolute;
   left: 50%;
-  bottom: calc(118px + var(--safe-bottom));
+  bottom: calc(var(--controls-clearance) + 6px);
   transform: translateX(-50%);
-  padding: 8px 4px;
+  z-index: 5;
+  box-sizing: border-box;
+  max-width: calc(100vw - var(--hud-side-gutter));
+  padding: 6px 8px;
   border-radius: 0;
   background: transparent;
   border: 0;
   color: var(--mist);
-  font-size: 11px;
+  font-size: 10px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
   backdrop-filter: none;
   opacity: 0.55;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.thrusting #touch-hint,
@@ -514,11 +530,14 @@ body:has(#coach:not(.hidden)) #touch-hint {
   opacity: 0.12;
 }
 
+/* Top-right — clear of Aim/Kick hit targets (QA F05). */
 #mute-btn {
   pointer-events: auto;
   position: absolute;
-  right: calc(12px + var(--safe-right));
-  bottom: calc(168px + var(--safe-bottom));
+  top: calc(108px + var(--safe-top));
+  right: calc(14px + var(--safe-right));
+  bottom: auto;
+  z-index: 6;
   margin: 0;
   width: auto;
   padding: 8px 12px;
@@ -541,6 +560,7 @@ body:has(#coach:not(.hidden)) #touch-hint {
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 4;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -650,18 +670,78 @@ body.dead #touch-hint {
 body.dead #hr-readout { opacity: 0.9; }
 
 @media (min-width: 900px) {
+  :root {
+    --controls-clearance: calc(188px + var(--safe-bottom));
+    --hud-side-gutter: calc(168px + var(--safe-left) + var(--safe-right));
+  }
   #stick-base { width: 128px; height: 128px; }
   #thrust-track { height: 148px; }
   #depth-readout { font-size: 46px; }
   #meters { max-width: 230px; }
+  #mute-btn { top: calc(118px + var(--safe-top)); }
 }
 
+/* Narrow phones — keep coach between pads, not over them. */
+@media (max-width: 400px) {
+  :root {
+    --controls-clearance: calc(156px + var(--safe-bottom));
+    --hud-side-gutter: calc(148px + var(--safe-left) + var(--safe-right));
+  }
+  #stick-base { width: 100px; height: 100px; }
+  #thrust-track { width: 48px; height: 116px; }
+  #coach {
+    bottom: calc(var(--controls-clearance) + 24px);
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  #touch-hint {
+    bottom: calc(var(--controls-clearance) + 4px);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+  #mute-btn { top: calc(100px + var(--safe-top)); padding: 7px 10px; }
+}
+
+/* Short / landscape phones — shrink pads + lift chrome clear of safe areas. */
 @media (max-height: 640px) {
+  :root {
+    --controls-clearance: calc(128px + var(--safe-bottom));
+    --hud-side-gutter: calc(128px + var(--safe-left) + var(--safe-right));
+  }
   .panel {
     top: max(46%, calc(34% + var(--safe-top)));
     padding: 16px 16px 14px;
   }
   .brand { font-size: clamp(48px, 14vw, 64px); }
-  #coach { bottom: calc(118px + var(--safe-bottom)); }
+  #stick-base { width: 88px; height: 88px; }
+  #stick-knob { width: 36px; height: 36px; margin: -18px 0 0 -18px; }
+  #thrust-track { width: 44px; height: 92px; }
+  #coach {
+    bottom: calc(var(--controls-clearance) + 18px);
+    font-size: 12px;
+    max-width: calc(100vw - var(--hud-side-gutter));
+  }
+  #touch-hint {
+    bottom: calc(var(--controls-clearance) + 2px);
+    font-size: 9px;
+  }
+  #mute-btn { top: calc(72px + var(--safe-top)); }
   button { margin-top: 18px; padding: 13px 16px; }
+}
+
+body.webgl-lost #controls,
+body.webgl-lost #mute-btn,
+body.webgl-lost #coach,
+body.webgl-lost #touch-hint,
+body.webgl-lost #top-bar {
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+#webgl-fallback {
+  z-index: 8;
+}
+
+#webgl-fallback .mode-switch {
+  pointer-events: auto;
 }

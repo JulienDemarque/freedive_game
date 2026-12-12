@@ -73,30 +73,125 @@ const state = {
 const input = createInputState();
 const keys = new Set();
 
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: true,
-  powerPreference: "high-performance",
-});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setClearColor(0x86d4c8, 1);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+const webglFallback = document.getElementById("webgl-fallback");
+const webglFallbackCopy = document.getElementById("webgl-fallback-copy");
+const webglRetryBtn = document.getElementById("webgl-retry-btn");
+
+/** @type {boolean} */
+let contextLost = false;
+/** @type {boolean} */
+let webglAvailable = true;
+/** @type {number} */
+let rafId = 0;
+
+function showWebglFallback(message) {
+  if (webglFallbackCopy && message) webglFallbackCopy.textContent = message;
+  webglFallback?.classList.remove("hidden");
+  hint?.classList.add("hidden");
+  fail?.classList.add("hidden");
+  // Never leave a dead Dive / Try again as the primary CTA under a blank canvas.
+  if (startBtn) startBtn.disabled = true;
+  if (retryBtn) retryBtn.disabled = true;
+  document.body.classList.add("webgl-lost");
+}
+
+function hideWebglFallback() {
+  webglFallback?.classList.add("hidden");
+  document.body.classList.remove("webgl-lost");
+  if (diver && startBtn) startBtn.disabled = false;
+  if (retryBtn) retryBtn.disabled = false;
+  if (!state.playing && !state.dead) hint?.classList.remove("hidden");
+}
+
+function tryRestoreWebgl() {
+  try {
+    const gl = renderer?.getContext?.();
+    const ext = gl?.getExtension?.("WEBGL_lose_context");
+    if (ext) {
+      ext.restoreContext();
+      return true;
+    }
+  } catch (_) {
+    /* fall through to reload */
+  }
+  return false;
+}
+
+/** @type {THREE.WebGLRenderer | null} */
+let renderer = null;
+try {
+  renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: "high-performance",
+  });
+  if (!renderer.getContext()) {
+    throw new Error("WebGL context unavailable");
+  }
+} catch (err) {
+  webglAvailable = false;
+  console.error("[bootstrap] WebGL unavailable", err);
+  showWebglFallback(
+    "This browser can't run the 3D dive (WebGL unavailable). Retry, or try the 2D side view."
+  );
+}
+
+if (renderer) {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x86d4c8, 1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+}
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 280);
 camera.position.set(0, 2.4, 5.2);
 
 // Slice 3: atmosphere/world modules (see OWNERSHIP.md). Monofin owns diver below.
-const atmosphere = createAtmosphere({
-  scene,
-  renderer,
-  surfaceY: SURFACE_Y,
-  maxVisualDepth: MAX_VISUAL_DEPTH,
-});
+const atmosphere = renderer
+  ? createAtmosphere({
+      scene,
+      renderer,
+      surfaceY: SURFACE_Y,
+      maxVisualDepth: MAX_VISUAL_DEPTH,
+    })
+  : null;
 const audioBed = createAudioBed();
 audioBed.bindMuteButton();
+
+if (canvas && webglAvailable) {
+  canvas.addEventListener(
+    "webglcontextlost",
+    (e) => {
+      e.preventDefault();
+      contextLost = true;
+      showWebglFallback("Graphics paused. Tap retry to restore the dive.");
+    },
+    false
+  );
+  canvas.addEventListener(
+    "webglcontextrestored",
+    () => {
+      contextLost = false;
+      if (renderer) {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        resize();
+      }
+      hideWebglFallback();
+    },
+    false
+  );
+}
+
+webglRetryBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (!webglAvailable) {
+    location.reload();
+    return;
+  }
+  if (!tryRestoreWebgl()) location.reload();
+});
 
 // ========== DIVER ========== (src/character — human GLB + Depth monofin)
 /** @type {THREE.Object3D} */
@@ -116,12 +211,12 @@ let lookReady = false;
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  renderer.setSize(w, h, false);
+  if (renderer && !contextLost) renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
 window.addEventListener("resize", resize);
-resize();
+if (renderer) resize();
 
 // ========== INPUT ==========
 function pointerInRect(clientX, clientY, el) {
@@ -145,8 +240,15 @@ function updateThrustFromEvent(clientY) {
 }
 
 function onPointerDown(e) {
-  if (!state.playing || state.dead) return;
-  if (e.target.closest && e.target.closest(".panel")) return;
+  if (!state.playing || state.dead || contextLost || !webglAvailable) return;
+  if (
+    e.target.closest &&
+    (e.target.closest(".panel") ||
+      e.target.closest("#mute-btn") ||
+      e.target.closest("#webgl-fallback"))
+  ) {
+    return;
+  }
 
   const stickZone = document.getElementById("stick-zone");
   const thrustZone = document.getElementById("thrust-zone");
@@ -275,13 +377,13 @@ function failDive() {
 startBtn.disabled = true;
 startBtn.addEventListener("click", (e) => {
   e.stopPropagation();
-  if (!diver) return;
+  if (!diver || !webglAvailable || contextLost) return;
   audioBed.start();
   resetDive();
 });
 retryBtn.addEventListener("click", (e) => {
   e.stopPropagation();
-  if (!diver) return;
+  if (!diver || !webglAvailable || contextLost) return;
   audioBed.start();
   resetDive();
 });
@@ -323,9 +425,11 @@ function updateCamera(dt) {
     camera.lookAt(diver.position.x + bias * 0.7, 0.08, diver.position.z + bias * 0.55);
     camera.fov = 108;
     camera.updateProjectionMatrix();
-    renderer.toneMappingExposure = Math.min(renderer.toneMappingExposure, 0.66);
-    // Dark clear + no fog so any mesh miss matches TIR (not teal wash)
-    renderer.setClearColor(0x041820, 1);
+    if (renderer) {
+      renderer.toneMappingExposure = Math.min(renderer.toneMappingExposure, 0.66);
+      // Dark clear + no fog so any mesh miss matches TIR (not teal wash)
+      renderer.setClearColor(0x041820, 1);
+    }
     if (scene?.fog) {
       scene.fog.color.setHex(0x041820);
       scene.fog.density = 0.00001;
@@ -456,12 +560,15 @@ function updatePhysics(dt) {
 }
 
 function updateFx(dt) {
-  atmosphere.updateFx(dt, state.time, diver.position);
+  atmosphere?.updateFx(dt, state.time, diver.position);
 }
 
 const clock = new THREE.Clock();
 
 function frame() {
+  rafId = requestAnimationFrame(frame);
+  if (contextLost || !renderer || !diver) return;
+
   const dt = Math.min(clock.getDelta(), 0.05);
   state.time += dt;
 
@@ -480,17 +587,23 @@ function frame() {
   }
 
   const depthNow = Math.max(0, -diver.position.y);
-  atmosphere.update(depthNow, diver.position);
+  atmosphere?.update(depthNow, diver.position);
   updateCamera(dt);
   updateFx(dt);
   updateHud();
   if (audioBed.started) audioBed.update(depthNow);
 
-  renderer.render(scene, camera);
-  requestAnimationFrame(frame);
+  try {
+    renderer.render(scene, camera);
+  } catch (err) {
+    console.error("[bootstrap] render failed", err);
+    contextLost = true;
+    showWebglFallback("Graphics paused. Tap retry to restore the dive.");
+  }
 }
 
 async function boot() {
+  if (!webglAvailable || !renderer) return;
   const created = await createDiver();
   diver = created.root;
   diverJoints = created.joints;
@@ -498,9 +611,9 @@ async function boot() {
   if (created.source) {
     console.info(`[character] diver source: ${created.source}`);
   }
-  startBtn.disabled = false;
+  if (!contextLost) startBtn.disabled = false;
 
-  atmosphere.update(1, diver.position);
+  atmosphere?.update(1, diver.position);
   applyDiverOrientation();
   updateCamera(1);
   frame();
@@ -508,6 +621,9 @@ async function boot() {
 
 boot().catch((err) => {
   console.error("[character] failed to boot diver", err);
+  showWebglFallback(
+    "Couldn't start the dive. Tap retry, or try the 2D side view."
+  );
 });
 
 /** Playwright / CI hooks — not used by gameplay. */
@@ -525,6 +641,8 @@ window.__depth3d = {
     pitch: state.pitch,
     speed: state.velocity.length(),
     qaCameraMode,
+    contextLost,
+    webglAvailable,
   }),
   /** Force physiology fields for fast blackout / recovery stories. */
   setBreath({ o2, co2, hr } = {}) {
@@ -577,7 +695,7 @@ window.__depth3d = {
     state.velocity.set(0, 0, 0);
     applyDiverOrientation();
     lookReady = false;
-    atmosphere.update(state.depth, diver.position);
+    atmosphere?.update(state.depth, diver.position);
     updateCamera(1 / 60);
     updateHud();
     if (hideHud) {
@@ -597,6 +715,18 @@ window.__depth3d = {
     state.o2 = 0;
     failDive();
   },
+  /** QA / e2e: simulate GPU context loss (WEBGL_lose_context). */
+  loseContext() {
+    const gl = renderer?.getContext?.();
+    const ext = gl?.getExtension?.("WEBGL_lose_context");
+    if (!ext) throw new Error("WEBGL_lose_context unavailable");
+    ext.loseContext();
+  },
+  /** QA / e2e: restore after loseContext (or reload path). */
+  restoreContext() {
+    return tryRestoreWebgl();
+  },
+  isContextLost: () => contextLost || !webglAvailable,
   /** Drive steer/thrust without relying on OS key repeat in headless CI. */
   setInput({ steerX, steerY, thrust } = {}) {
     if (steerX != null) input.steerX = steerX;
