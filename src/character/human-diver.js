@@ -261,22 +261,20 @@ function poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR, 
   if (along.lengthSq() < 1e-8) along.set(0, 1, 0);
   else along.normalize();
 
-  // Well past crown so fingertips lead the silhouette (not tucked at the ear).
-  const targetL = headPos.clone().addScaledVector(along, 1.55);
+  // Past crown along the swim axis — straight spear, not elbows-out "arms up".
+  const targetL = headPos.clone().addScaledVector(along, 1.35);
   const targetR = targetL.clone();
-  // Tight lateral separation — stacked hands for a single streamline spike.
   const lateral = new THREE.Vector3().crossVectors(along, new THREE.Vector3(0, 0, 1));
   if (lateral.lengthSq() < 1e-8) lateral.set(1, 0, 0);
   else lateral.normalize();
-  targetL.addScaledVector(lateral, -0.012);
-  targetR.addScaledVector(lateral, 0.012);
+  targetL.addScaledVector(lateral, -0.018);
+  targetR.addScaledVector(lateral, 0.018);
 
-  // Pole behind the back (dorsal +Z after facingFix) — elbows hug the head line.
+  // Strong dorsal pole — elbows hug the head line (no flared toy diamond).
   const pole = hipsBone.getWorldPosition(new THREE.Vector3()).addScaledVector(
     new THREE.Vector3(0, 0, 1).applyQuaternion(hipsBone.getWorldQuaternion(new THREE.Quaternion())),
-    0.5
+    0.65
   );
-  // maxBend≈0 → straight rest-axis aim (no elbow diamond).
   reachFingertip(armL, forearmL, handL, targetL, pole, { maxBend: 0 });
   reachFingertip(armR, forearmR, handR, targetR, pole, { maxBend: 0 });
 }
@@ -549,8 +547,8 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     const dorsal = new THREE.Vector3(0, 0, 1).applyQuaternion(
       hipsBone.getWorldQuaternion(new THREE.Quaternion())
     );
-    pole.addScaledVector(dorsal, 0.55);
-    // Straight-arm streamline (maxBend 0) — fingertip lock without elbow diamond.
+    pole.addScaledVector(dorsal, 0.65);
+    // Straight-arm streamline — fingertip lock without elbow flare.
     reachFingertip(armL, forearmL, handL, targetL, pole, { maxBend: 0 });
     reachFingertip(armR, forearmR, handR, targetR, pole, { maxBend: 0 });
     // Re-assert mild plantarflex + near-zero foot scale.
