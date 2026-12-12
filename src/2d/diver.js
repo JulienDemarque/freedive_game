@@ -11,6 +11,11 @@ import { undulationSample, UNDULATION, lerp, clamp } from "../sim/index.js";
 /** Body length in world meters (fingertips → fin tip). */
 export const BODY_LEN_M = 1.85;
 
+/**
+ * Uniform draw scale — phone-readable without dominating.
+ */
+export const DIVER_DRAW_SCALE = 1.08;
+
 export const STATIONS = Object.freeze({
   fingertips: 0.0,
   hands: 0.05,
@@ -133,7 +138,6 @@ function tangentAt(centerline, sFrac, bodyLen = BODY_LEN_M, eps = 0.012) {
 /**
  * Draw a textured ribbon along the spine.
  * Consecutive slices share chord endpoints (pa→pb) so the strip does not tear.
- * half-height uses the mapped world span (not full body length) to keep aspect.
  */
 function drawMeshStrip(ctx, img, cl, bodyLen, s0, s1, slices, opts = {}) {
   if (!img) return;
@@ -147,12 +151,16 @@ function drawMeshStrip(ctx, img, cl, bodyLen, s0, s1, slices, opts = {}) {
   if (!(iw > 0 && ih > 0)) return;
 
   const spanWorld = Math.max(1e-4, (s1 - s0) * bodyLen);
-  const halfH = ((ih / iw) * spanWorld * 0.5) * halfHeightScale;
+  const halfH = (ih / iw) * spanWorld * 0.5 * halfHeightScale;
+
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  const prevQuality = ctx.imageSmoothingQuality;
+  ctx.imageSmoothingEnabled = true;
+  if (prevQuality !== undefined) ctx.imageSmoothingQuality = "high";
 
   for (let i = 0; i < slices; i++) {
     const tA = i / slices;
     const tB = (i + 1) / slices;
-    // modest overlap hides chord/UV seams without exploding height
     const pad = 0.35 / slices;
     const ta = Math.max(0, tA - (i === 0 ? 0 : pad));
     const tb = Math.min(1, tB + (i === slices - 1 ? 0 : pad));
@@ -171,18 +179,14 @@ function drawMeshStrip(ctx, img, cl, bodyLen, s0, s1, slices, opts = {}) {
     const sw = Math.max(1, (ub - ua) * iw);
 
     ctx.save();
-    // Anchor at pa so consecutive slices share the boundary at pb of the previous
     ctx.translate(pa.x, pa.y);
     ctx.rotate(angle);
     ctx.drawImage(img, sx, 0, sw, ih, 0, -halfH, segLen, halfH * 2);
     ctx.restore();
   }
-}
 
-function depthTint(depth) {
-  const t = clamp(depth / 55, 0, 1);
-  const a = 0.06 + t * 0.26;
-  return `rgba(4, 28, 48, ${a.toFixed(3)})`;
+  ctx.imageSmoothingEnabled = prevSmooth;
+  if (prevQuality !== undefined) ctx.imageSmoothingQuality = prevQuality;
 }
 
 function drawSoftShadow(ctx, cl, bodyLen, s0, s1) {
@@ -207,26 +211,30 @@ function drawSoftShadow(ctx, cl, bodyLen, s0, s1) {
   ctx.restore();
 }
 
-function drawRimLight(ctx, cl, bodyLen, s0, s1) {
+/**
+ * Soft depth veil along the silhouette spine — darkens toward water without
+ * a full-sprite fill that washes painted shading.
+ */
+function drawDepthVeil(ctx, cl, bodyLen, depth) {
+  const t = clamp(depth / 55, 0, 1);
+  // Dark navy only — never a bright cyan stroke (that stacks on suit trim)
   ctx.save();
-  ctx.globalAlpha = 0.32;
-  ctx.strokeStyle = "rgba(170, 230, 240, 0.5)";
-  ctx.lineWidth = 0.011;
+  ctx.globalAlpha = 0.06 + t * 0.16;
+  ctx.strokeStyle = `rgba(3, 18, 32, ${(0.1 + t * 0.35).toFixed(3)})`;
+  ctx.lineWidth = 0.07;
   ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   ctx.beginPath();
-  const n = 16;
-  for (let i = 0; i <= n; i++) {
-    const s = lerp(s0, s1, i / n);
+  for (let i = 0; i <= 20; i++) {
+    const s = i / 20;
     const p = pointAt(cl, s, bodyLen);
-    const t = tangentAt(cl, s, bodyLen);
-    const ox = p.x + t.y * 0.055;
-    const oy = p.y - t.x * 0.055;
-    if (i === 0) ctx.moveTo(ox, oy);
-    else ctx.lineTo(ox, oy);
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
   }
   ctx.stroke();
   ctx.restore();
 }
+
 
 /**
  * @param {CanvasRenderingContext2D} ctx
@@ -241,6 +249,7 @@ export function drawDiver(ctx, diver) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-pitch);
+  ctx.scale(DIVER_DRAW_SCALE, DIVER_DRAW_SCALE);
 
   if (!spritesReady()) {
     drawProceduralFallback(ctx, cl, bodyLen);
@@ -250,38 +259,23 @@ export function drawDiver(ctx, diver) {
 
   drawSoftShadow(ctx, cl, bodyLen, STATIONS.hands, STATIONS.finTip);
 
-  // Monofin first — pockets sit at the ankle cut of the body
-  drawMeshStrip(ctx, finImg, cl, bodyLen, FIN_START_S, STATIONS.finTip, 8, {
+  // Direct mesh strips — preserves painted body detail (no offscreen resample)
+  drawMeshStrip(ctx, finImg, cl, bodyLen, FIN_START_S, STATIONS.finTip, 10, {
     u0: 0.02,
     u1: 0.98,
     halfHeightScale: 1.18,
   });
-
-  // Body ends at ankles (toes cropped via BODY_U_MAX) so pockets read as worn
   drawMeshStrip(ctx, bodyImg, cl, bodyLen, STATIONS.fingertips, BODY_END_S, 16, {
     u0: 0.02,
     u1: BODY_U_MAX,
     halfHeightScale: 1.02,
   });
 
-  // Soft depth veil along the silhouette (no per-slice source-atop banding)
-  ctx.save();
-  ctx.globalAlpha = 0.15 + clamp(depth / 55, 0, 1) * 0.35;
-  ctx.strokeStyle = depthTint(depth);
-  ctx.lineWidth = 0.09;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.beginPath();
-  for (let i = 0; i <= 20; i++) {
-    const s = i / 20;
-    const p = pointAt(cl, s, bodyLen);
-    if (i === 0) ctx.moveTo(p.x, p.y);
-    else ctx.lineTo(p.x, p.y);
+  // Soft navy veil only — painted suit already carries surface highlight;
+  // a cyan stroke stacks on trim and reads as a glowing tube.
+  if (depth >= 3.0) {
+    drawDepthVeil(ctx, cl, bodyLen, depth);
   }
-  ctx.stroke();
-  ctx.restore();
-
-  drawRimLight(ctx, cl, bodyLen, STATIONS.head, STATIONS.hips);
 
   ctx.restore();
 }
