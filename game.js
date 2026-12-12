@@ -798,8 +798,12 @@ window.__depth3d = {
     applyDiverOrientation();
     lookReady = false;
     atmosphere?.update(state.depth, diver.position);
-    // Force TIR cubemap so look-up mirror has seabed on first frame
-    atmosphere?.refreshEnvMap?.(diver.position);
+    // CubeCamera only for look-up (OTS stays on procedural TIR — keeps CI/rAF free)
+    if (qaCameraMode === "lookup") {
+      atmosphere?.refreshEnvMap?.(diver.position);
+    } else {
+      atmosphere?.setEnvMapEnabled?.(false);
+    }
     updateCamera(1 / 60);
     updateHud();
     if (hideHud) {
@@ -813,6 +817,7 @@ window.__depth3d = {
   clearVisualQa() {
     qaCameraMode = null;
     qaLookTilt = 0;
+    atmosphere?.setEnvMapEnabled?.(false);
     document.getElementById("hud")?.classList.remove("hidden");
     lookReady = false;
   },

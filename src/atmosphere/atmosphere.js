@@ -318,14 +318,23 @@ export function createAtmosphere(opts) {
     updateFx,
     world,
     envMap,
-    /** Force a cubemap refresh (visual QA / depth jumps). */
+    /** Force a cubemap refresh (visual QA / look-up). Enables throttled updates. */
     refreshEnvMap(diverPos) {
+      envMap.setEnabled(true);
       envMap.forceUpdate();
       const pos = diverPos || { x: 0, y: -5, z: 0 };
       const did = envMap.update(1e9, pos, { force: true });
       const surfMat = world.surfaceMaterial ?? world.surface.material;
       if (did && surfMat?.uniforms?.uEnvReady) surfMat.uniforms.uEnvReady.value = 1;
       return did;
+    },
+    /** Stop CubeCamera captures (normal OTS / after look-up QA). */
+    setEnvMapEnabled(on) {
+      envMap.setEnabled(on);
+      if (!on) {
+        const surfMat = world.surfaceMaterial ?? world.surface.material;
+        if (surfMat?.uniforms?.uEnvReady) surfMat.uniforms.uEnvReady.value = 0;
+      }
     },
     setTurbidity,
     getTurbidity: () => turbidity,

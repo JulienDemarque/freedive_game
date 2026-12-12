@@ -32,7 +32,10 @@ export function createUnderwaterEnvMap(opts) {
   cubeCam.renderOrder = -1;
 
   let lastUpdate = -1e9;
-  let forceNext = true;
+  // Off by default: CubeCamera.update is 6 scene passes and starves SwiftShader CI
+  // once the #45 column/seabed grew. Enable only for look-up / explicit refresh.
+  let forceNext = false;
+  let enabled = false;
   /** @type {THREE.Object3D[]} */
   let hideList = [];
   /** @type {THREE.Object3D[]} */
@@ -55,15 +58,26 @@ export function createUnderwaterEnvMap(opts) {
   }
 
   /**
+   * Gate throttled captures. Procedural TIR covers normal OTS; look-up enables this.
+   * @param {boolean} on
+   */
+  function setEnabled(on) {
+    enabled = Boolean(on);
+    if (enabled) forceNext = true;
+  }
+
+  /**
    * @param {number} timeSec
    * @param {THREE.Vector3 | {x:number,y:number,z:number}} position
    * @param {{ force?: boolean }} [opts]
    */
   function update(timeSec, position, opts = {}) {
     const force = opts.force || forceNext;
+    if (!enabled && !force) return false;
     if (!force && timeSec - lastUpdate < budgets.intervalSec) return false;
     lastUpdate = timeSec;
     forceNext = false;
+    enabled = true;
 
     const prevHide = hideList.map((o) => o.visible);
     const prevShow = showList.map((o) => o.visible);
@@ -106,9 +120,13 @@ export function createUnderwaterEnvMap(opts) {
     budgets,
     update,
     forceUpdate,
+    setEnabled,
     setHiddenDuringCapture,
     setShownDuringCapture,
     dispose,
+    get enabled() {
+      return enabled;
+    },
     get lastUpdate() {
       return lastUpdate;
     },
