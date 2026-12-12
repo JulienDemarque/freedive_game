@@ -16,6 +16,14 @@ import {
   snowFarOpacity,
 } from "../atmosphere/helpers.js";
 import { SURFACE_Y, MAX_VISUAL_DEPTH, clamp, smoothstep } from "../sim/index.js";
+import {
+  createJellyfish2d,
+  advectSnow2d,
+  advectJellyfish2d,
+  drawJellyfish2d,
+  drawFlowViz2d,
+  focusJellyfish2d,
+} from "./flow-life.js";
 
 /**
  * Create world render state (particles + seeded silhouette offsets).
@@ -33,6 +41,7 @@ export function createWorld2d(seed = 42) {
       layer: rng() < 0.55 ? 0 : 1,
     });
   }
+  const jellies = createJellyfish2d(rng, 7);
 
   // Kelp / frond silhouettes — include a shallow band so surface frames aren't empty
   const kelp = [];
@@ -97,7 +106,7 @@ export function createWorld2d(seed = 42) {
     phase: rng() * Math.PI * 2,
   }));
 
-  return { snow, kelp, rocks, pillars, shafts, time: 0, rng };
+  return { snow, kelp, rocks, pillars, shafts, jellies, time: 0, rng, flowViz: false };
 }
 
 function mulberry32(a) {
@@ -109,15 +118,11 @@ function mulberry32(a) {
   };
 }
 
-export function updateWorld2d(world, dt, diverX) {
+export function updateWorld2d(world, dt, diverX, diverY = -5) {
   world.time += dt;
-  for (const p of world.snow) {
-    p.y += p.vy * dt * (p.layer === 0 ? 1 : 0.55);
-    p.x += Math.sin(world.time * 0.4 + p.y) * 0.15 * dt;
-    if (p.y > SURFACE_Y + 1) {
-      p.y = -MAX_VISUAL_DEPTH - world.rng() * 5;
-      p.x = diverX + (world.rng() - 0.5) * 50;
-    }
+  advectSnow2d(world.snow, dt, world.time, diverX, world.rng);
+  if (world.jellies?.length) {
+    advectJellyfish2d(world.jellies, dt, world.time, diverX, diverY, world.rng);
   }
 }
 
@@ -152,6 +157,9 @@ export function focusWorld2d(world, diverX, diverY) {
   for (let i = 0; i < world.shafts.length; i++) {
     const s = world.shafts[i];
     s.x = diverX + ((i % 8) - 3.5) * 1.7 + (rng() - 0.5) * 0.3;
+  }
+  if (world.jellies?.length) {
+    focusJellyfish2d(world.jellies, diverX, diverY, rng);
   }
 }
 
@@ -203,6 +211,10 @@ export function drawWorld2d(ctx, world, cam) {
 
   drawSeabed(ctx, left, right, depth);
   drawSnow(ctx, world, depth, cam);
+  if (world.jellies?.length) {
+    drawJellyfish2d(ctx, world.jellies, cam);
+  }
+  drawFlowViz2d(ctx, cam, world.time, Boolean(world.flowViz));
 
   if (pitch < -0.15 && depth < 35) {
     const lookUp = smoothstep(-0.15, -0.9, pitch) * (1 - smoothstep(8, 35, depth));

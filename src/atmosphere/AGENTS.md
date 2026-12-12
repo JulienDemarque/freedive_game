@@ -20,7 +20,7 @@ Import from `./src/atmosphere/index.js` outside this package.
 
 - `three` / `three/addons/`
 - Own internals
-- Future: `src/sim/` (flow-field, depth helpers)
+- `src/sim/` barrel (flow-field for snow/jelly advection; depth helpers later)
 
 ## Must not import
 

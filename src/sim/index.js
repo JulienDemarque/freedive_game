@@ -7,3 +7,4 @@ export * from "./buoyancy.js";
 export * from "./breath.js";
 export * from "./physics.js";
 export * from "./kick-math.js";
+export * from "./flow-field.js";

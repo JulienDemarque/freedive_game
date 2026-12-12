@@ -54,6 +54,7 @@ import {
   PROFILE_STORAGE_KEY,
   getProfile,
   normalizeProfileId,
+  sampleFlow2D,
 } from "../src/sim/index.js";
 
 const canvas = document.getElementById("c");
@@ -145,9 +146,29 @@ function replaceWorld(seed) {
   world.rocks = next.rocks;
   world.pillars = next.pillars;
   world.shafts = next.shafts;
+  world.jellies = next.jellies;
   world.time = next.time;
   world.rng = next.rng;
+  world.flowViz = next.flowViz;
   e2eSeed = seed;
+  syncFlowVizBtn();
+}
+
+const flowVizBtn = document.getElementById("flow-viz-btn");
+
+function syncFlowVizBtn() {
+  if (!flowVizBtn) return;
+  const on = Boolean(world.flowViz);
+  flowVizBtn.setAttribute("aria-pressed", on ? "true" : "false");
+  flowVizBtn.classList.toggle("active", on);
+}
+
+if (flowVizBtn) {
+  flowVizBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    world.flowViz = !world.flowViz;
+    syncFlowVizBtn();
+  });
 }
 
 function resize() {
@@ -190,6 +211,8 @@ function updateThrustFromEvent(clientY) {
 function onPointerDown(e) {
   if (!state.playing || state.dead) return;
   if (e.target.closest && e.target.closest(".panel")) return;
+  // Don't steal Flow toggle (left chrome) into Aim stick
+  if (e.target.closest && e.target.closest("#flow-viz-btn")) return;
 
   const stickZone = document.getElementById("stick-zone");
   const thrustZone = document.getElementById("thrust-zone");
@@ -352,6 +375,8 @@ function updatePhysics(dt) {
     kickPhase: state.kickPhase,
     lastKickCrest: state.lastKickCrest,
     dt,
+    time: state.time,
+    applyFlow: true,
   });
 
   state.x = next.x;
@@ -468,7 +493,7 @@ function frame(now) {
   }
 
   if (!frozen) {
-    updateWorld2d(world, dt, state.x);
+    updateWorld2d(world, dt, state.x, state.y);
     updateJuice2d(juice, dt);
     updateCamera2d(
       cam,
@@ -507,7 +532,19 @@ window.__depth2d = {
     seed: e2eSeed,
     worldTime: world.time,
     sprites: spritesReady(),
+    flowViz: Boolean(world.flowViz),
+    jellyCount: world.jellies?.length ?? 0,
   }),
+  setFlowViz(on) {
+    world.flowViz = Boolean(on);
+    syncFlowVizBtn();
+    return world.flowViz;
+  },
+  getFlowSample(x = state.x, y = state.y, t = state.time) {
+    return sampleFlow2D(x, y, t);
+  },
+  getJellies: () =>
+    (world.jellies || []).map((j) => ({ x: j.x, y: j.y, r: j.r })),
   /** Human streamline station fractions (fingertips → fin tip). */
   getAnatomy: () => ({
     stations: { ...STATIONS },

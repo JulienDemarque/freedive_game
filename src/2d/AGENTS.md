@@ -5,11 +5,11 @@
 
 ## Owns
 
-Canvas drawing, parallax water column, 2D diver silhouette, camera2d, juice. `physics2d` is a thin adapter over shared `src/sim/` physics (shrink over time).
+Canvas drawing, parallax water column, 2D diver silhouette, camera2d, juice, flow-life (jellyfish + flow viz). `physics2d` is a thin adapter over shared `src/sim/` physics (shrink over time).
 
 ## Public barrel (`index.js`)
 
-World, diver, camera2d, juice, physics2d helpers.
+World, diver, camera2d, juice, physics2d helpers, flow-life.
 
 ## May import
 

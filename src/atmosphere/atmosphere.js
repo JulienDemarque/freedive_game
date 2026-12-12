@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createFlowField } from "../sim/index.js";
 import { updateKelpForest } from "./flora.js";
 import { detectQualityTier, qualityBudgets, qualityRelativeCost } from "./quality.js";
 import { createUnderwaterEnvMap } from "./underwater-envmap.js";
@@ -31,14 +32,25 @@ import {
  * Quality tier (Ultra-Water-inspired phone profile) lives in quality.js.
  */
 
-function driftSnow(pts, dt, rise, drift, time) {
+/** Shared analytic flow — same field as 2D / sim (minimal wire-up). */
+const flow3d = createFlowField();
+
+function driftSnow(pts, dt, rise, drift, time, origin) {
   const arr = pts.geometry.attributes.position.array;
   const count = pts.userData.count;
   const span = pts.userData.depthSpan;
+  const ox = origin?.x ?? 0;
+  const oz = origin?.z ?? 0;
   for (let i = 0; i < count; i++) {
     const i3 = i * 3;
-    arr[i3] += Math.sin(time * 0.2 + i) * drift * dt;
-    arr[i3 + 1] += rise * dt;
+    const wx = arr[i3] + ox;
+    const wy = arr[i3 + 1];
+    const wz = arr[i3 + 2] + oz;
+    const v = flow3d.sample(wx, wy, wz, time);
+    // Blend flow with a whisper of legacy rise so flakes still read as marine snow
+    arr[i3] += v.vx * dt;
+    arr[i3 + 1] += (v.vy * 0.65 + rise) * dt;
+    arr[i3 + 2] += v.vz * dt;
     if (arr[i3 + 1] > 2) {
       arr[i3 + 1] = -span;
       arr[i3] = (Math.random() - 0.5) * 48;
@@ -288,11 +300,37 @@ export function createAtmosphere(opts) {
     for (const critter of world.fishGroup.children) {
       const u = critter.userData;
       if (u.kind === "jelly") {
-        const a = time * u.speed + u.phase;
-        critter.position.x = u.baseX + Math.sin(a) * 1.8;
-        critter.position.z = u.baseZ + Math.cos(a * 0.7) * 1.8;
-        critter.position.y = u.baseY + Math.sin(a * 1.4) * 1.1;
-        critter.scale.setScalar(1 + Math.sin(a * 2.2) * 0.06);
+        // Advect from shared flow + weak pulse (replaces independent sine orbits)
+        const v = flow3d.sample(
+          critter.position.x,
+          critter.position.y,
+          critter.position.z,
+          time
+        );
+        const pulse = Math.max(0, Math.sin(time * (0.7 + u.speed) + u.phase));
+        const swim = 0.045 * pulse * pulse;
+        critter.position.x += (v.vx + swim * 0.15) * dt;
+        critter.position.y += (v.vy + swim * 0.7) * dt;
+        critter.position.z += (v.vz + swim * 0.1) * dt;
+        // Soft leash near diver column (keep blooms readable without fighting flow)
+        if (u.orbitId == null) u.orbitId = Math.floor(u.phase * 10) % 8;
+        const ox = ((u.orbitId % 3) - 1) * 2.4;
+        const oy = -1.5 - (u.orbitId % 4) * 1.6;
+        const oz = 1.8 + (u.orbitId % 3) * 1.2;
+        const anchorX = px + ox;
+        const anchorY = py + oy;
+        const anchorZ = pz + oz;
+        const dx = critter.position.x - anchorX;
+        const dy = critter.position.y - anchorY;
+        const dz = critter.position.z - anchorZ;
+        const dist2 = dx * dx + dy * dy + dz * dz;
+        if (dist2 > 90) {
+          critter.position.x -= dx * 0.03;
+          critter.position.y -= dy * 0.03;
+          critter.position.z -= dz * 0.03;
+        }
+        if (critter.position.y > 0.5) critter.position.y = Math.min(-2, anchorY);
+        critter.scale.setScalar(1.25 + pulse * 0.1);
       } else {
         const a = time * u.speed * 0.25 + u.phase;
         critter.position.x = Math.cos(a) * u.radius + px * 0.15;
@@ -302,8 +340,8 @@ export function createAtmosphere(opts) {
       }
     }
 
-    driftSnow(world.snowNear, dt, 0.14, 0.08, time);
-    driftSnow(world.snowFar, dt, 0.07, 0.04, time);
+    driftSnow(world.snowNear, dt, 0.04, 0.08, time, world.snowNear.position);
+    driftSnow(world.snowFar, dt, 0.02, 0.04, time, world.snowFar.position);
     world.snowNear.position.x = px * 0.35;
     world.snowNear.position.z = pz * 0.35;
     world.snowFar.position.x = px * 0.2;

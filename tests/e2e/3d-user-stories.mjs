@@ -519,6 +519,36 @@ async function run() {
       `US-3D-13 ok — Snell look-up envReady size=${snell.envMapSize} quality=${snell.quality}`
     );
 
+    // US-3D-14 — shared flow field advects jellyfish
+    await page.evaluate(() => {
+      window.__depth3d.clearVisualQa?.();
+      window.__depth3d.setPaused?.(false);
+      window.__depth3d.setPose({ depth: 18, yaw: 0.2, pitch: 0.4, zeroVelocity: true });
+      window.__depth3d.focusJellies?.();
+    });
+    const flow = await page.evaluate(() => window.__depth3d.getFlowSample(0, -18, 0, 10));
+    if (!(Math.hypot(flow.vx, flow.vy, flow.vz) > 0.015)) {
+      throw new Error(`US-3D-14: flow sample too weak ${JSON.stringify(flow)}`);
+    }
+    const j0 = await page.evaluate(() => window.__depth3d.getJellies());
+    if (!(j0.length >= 2)) {
+      throw new Error(`US-3D-14: expected jellies, got ${j0.length}`);
+    }
+    await page.waitForTimeout(1100);
+    const j1 = await page.evaluate(() => window.__depth3d.getJellies());
+    const drifted = j0.some((a, i) => {
+      const b = j1[i];
+      if (!b) return false;
+      return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 0.04;
+    });
+    if (!drifted) {
+      throw new Error("US-3D-14: jellyfish did not move under flow advection");
+    }
+    shots.push({ id: "US-3D-14", file: await collect.shot("US-3D-14-flow-jellies") });
+    console.log(
+      `US-3D-14 ok — flow |v|=${Math.hypot(flow.vx, flow.vy, flow.vz).toFixed(3)} jellies=${j0.length}`
+    );
+
     collect.assertClean();
     writeManifest(SHOT_DIR, shots);
     console.log("3d-user-stories ok");

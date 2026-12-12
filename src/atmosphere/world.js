@@ -330,28 +330,34 @@ export function createWorld(opts) {
   for (let i = 0; i < jellyCount; i++) {
     const jelly = new THREE.Group();
     const bell = new THREE.Mesh(
-      new THREE.SphereGeometry(0.35 + Math.random() * 0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.SphereGeometry(0.85 + Math.random() * 0.45, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.65),
       new THREE.MeshBasicMaterial({
-        color: 0xa8d8e8,
+        color: 0xe8fff8,
         transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-      })
-    );
-    jelly.add(bell);
-    const trail = new THREE.Mesh(
-      new THREE.ConeGeometry(0.12, 1.2 + Math.random() * 0.8, 5, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: 0x88c0d0,
-        transparent: true,
-        opacity: 0.1,
+        opacity: 0.62,
         depthWrite: false,
         side: THREE.DoubleSide,
       })
     );
-    trail.position.y = -0.7;
+    jelly.add(bell);
+    const trail = new THREE.Mesh(
+      new THREE.ConeGeometry(0.22, 1.8 + Math.random() * 1.0, 5, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xb8e8f0,
+        transparent: true,
+        opacity: 0.4,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    trail.position.y = -0.85;
     jelly.add(trail);
-    jelly.position.set((Math.random() - 0.5) * 20, -20 - Math.random() * 100, (Math.random() - 0.5) * 20);
+    // Spawn across a readable mid column (not only abyss)
+    jelly.position.set(
+      (Math.random() - 0.5) * 16,
+      -6 - Math.random() * 40,
+      (Math.random() - 0.5) * 16
+    );
     jelly.userData = {
       kind: "jelly",
       speed: 0.25 + Math.random() * 0.4,

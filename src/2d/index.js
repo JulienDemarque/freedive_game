@@ -33,6 +33,14 @@ export {
 } from "./world.js";
 
 export {
+  flow2d,
+  createJellyfish2d,
+  drawJellyfish2d,
+  drawFlowViz2d,
+  diverFlowDelta2d,
+} from "./flow-life.js";
+
+export {
   PX_PER_M,
   ZOOM_FULL,
   ZOOM_CLOSE,
