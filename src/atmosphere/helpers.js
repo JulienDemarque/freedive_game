@@ -114,13 +114,13 @@ export function fogColorAtDepth(depth, turbidity = 0) {
   shareG = lerp(shareG, 0.39, surfBias);
   shareB = lerp(shareB, 0.37, surfBias);
 
-  // Display luminance: bright shallow, cobalt mid, near-black deep (not full T collapse)
-  let lum;
-  if (depth <= 5) lum = lerp(205, 188, depth / 5);
-  else if (depth <= 25) lum = lerp(188, 52, (depth - 5) / 20);
-  else if (depth <= 50) lum = lerp(52, 12, (depth - 25) / 25);
-  else if (depth <= 90) lum = lerp(12, 6, (depth - 50) / 40);
-  else lum = lerp(6, 4, clamp((depth - 90) / 60, 0, 1));
+  // Continuous luminance — nested smoothsteps avoid the old 5/25/50 knot banding
+  const z = Math.max(0, depth);
+  let lum = lerp(205, 168, smoothstep(0, 10, z));
+  lum = lerp(lum, 78, smoothstep(10, 24, z));
+  lum = lerp(lum, 28, smoothstep(24, 48, z));
+  lum = lerp(lum, 10, smoothstep(48, 85, z));
+  lum = lerp(lum, 5, smoothstep(85, 140, z));
 
   let r = shareR * lum * 3;
   let g = shareG * lum * 3;
@@ -153,19 +153,30 @@ export function fogColorAtDepth(depth, turbidity = 0) {
  * @param {number} [turbidity=0]
  */
 export function fogDensityAtDepth(depth, turbidity = 0) {
-  let density;
-  if (depth < 12) {
-    density = lerp(0.011, 0.015, smoothstep(0, 12, depth));
-  } else if (depth < 35) {
-    density = lerp(0.015, 0.030, smoothstep(12, 35, depth));
-  } else if (depth < 60) {
-    density = lerp(0.030, 0.038, smoothstep(35, 60, depth));
-  } else {
-    // Hold / slight thicken — never clear the abyss (covers elite CWT depths)
-    density = lerp(0.038, 0.045, smoothstep(60, 140, depth));
-  }
+  // One continuous density ramp (no hard band edges in the volume grade)
+  const z = Math.max(0, depth);
+  // Slightly softer mid density so rocks keep colour before fog crush
+  let density = lerp(0.01, 0.014, smoothstep(0, 14, z));
+  density = lerp(density, 0.024, smoothstep(14, 36, z));
+  density = lerp(density, 0.033, smoothstep(36, 62, z));
+  density = lerp(density, 0.042, smoothstep(62, 140, z));
   density *= 1 + 0.6 * clamp(turbidity, 0, 1);
   return density;
+}
+
+/**
+ * Wave-normal weight for Snell window mapping.
+ * Straight-up (lookTilt≈0) stays mostly round; 30°/60° keep fuller rim ripple.
+ * @param {number} depth
+ * @param {number} [lookTiltDeg=0] degrees off nadir
+ */
+export function snellWaveTilt(depth, lookTiltDeg = 0) {
+  const z = Math.max(0, depth);
+  const base = clamp(0.42 + z / 170, 0.42, 0.56);
+  const tilt = Math.abs(lookTiltDeg);
+  // Nadir still carries enough tilt for rim glitter; ≥28° → full base
+  const oblique = smoothstep(6, 28, tilt);
+  return base * lerp(0.78, 1, oblique);
 }
 
 export function snowNearOpacity(depth, turbidity = 0) {
@@ -254,6 +265,23 @@ export function sunIntensityAtDepth(depth, turbidity = 0) {
 export function exposureAtDepth(depth) {
   const f = clamp(depth / 90, 0, 1);
   return lerp(1.18, 0.45, Math.pow(f, 0.85));
+}
+
+/**
+ * Hemisphere key color — smooth cool grade (no discrete 16/36 m swaps).
+ * @returns {{ r: number, g: number, b: number, hex: number }}
+ */
+export function hemiColorAtDepth(depth) {
+  const z = Math.max(0, depth);
+  const shallow = { r: 0xc8, g: 0xff, b: 0xf6 };
+  const mid = { r: 0x6a, g: 0xb0, b: 0xc8 };
+  const deep = { r: 0x3a, g: 0x68, b: 0x90 };
+  const tMid = smoothstep(8, 22, z);
+  const tDeep = smoothstep(22, 48, z);
+  const r = Math.round(lerp(lerp(shallow.r, mid.r, tMid), deep.r, tDeep));
+  const g = Math.round(lerp(lerp(shallow.g, mid.g, tMid), deep.g, tDeep));
+  const b = Math.round(lerp(lerp(shallow.b, mid.b, tMid), deep.b, tDeep));
+  return { r, g, b, hex: (r << 16) | (g << 8) | b };
 }
 
 /**

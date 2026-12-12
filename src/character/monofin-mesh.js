@@ -328,17 +328,22 @@ export function makeMonofinPocketShell() {
 }
 
 export function createMonofinMaterials() {
-  // Contrast vs wetsuit so side/OTS read "person + real fin", not one clay mass.
-  const finMat = new THREE.MeshStandardMaterial({
-    color: 0x0a1820,
-    roughness: 0.38,
-    metalness: 0.28,
+  // Phong navy + fog-tint emissive + specular rim (never flat black under OTS).
+  // Standard+metal crushed to black without envMap — keep Phong.
+  const finMat = new THREE.MeshPhongMaterial({
+    color: 0x3a6280,
+    emissive: 0x2a5068,
+    emissiveIntensity: 0.92,
+    specular: 0xd8f4ff,
+    shininess: 72,
     side: THREE.DoubleSide,
   });
-  const bladeMat = new THREE.MeshStandardMaterial({
-    color: 0x08141c,
-    roughness: 0.4,
-    metalness: 0.35,
+  const bladeMat = new THREE.MeshPhongMaterial({
+    color: 0x355e7a,
+    emissive: 0x284858,
+    emissiveIntensity: 0.88,
+    specular: 0xc8ecf8,
+    shininess: 78,
     side: THREE.DoubleSide,
     vertexColors: true,
   });
@@ -419,21 +424,21 @@ export function createMonofinAssembly() {
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
     const t = y >= 0 ? 0 : THREE.MathUtils.clamp(-y / LEN, 0, 1);
-    // Proximal rubber stays dark; distal lifts toward teal carbon.
-    if (y > 0 || t < 0.24) colors.push(1.05, 1.05, 1.05);
+    // Proximal stays readable navy under OTS close-up; tip lifts toward cyan carbon.
+    if (y > 0 || t < 0.24) colors.push(1.35, 1.45, 1.55);
     else if (t < 0.48) {
       const u = (t - 0.24) / 0.24;
       colors.push(
-        THREE.MathUtils.lerp(1.05, 1.3, u),
-        THREE.MathUtils.lerp(1.05, 1.8, u),
-        THREE.MathUtils.lerp(1.05, 2.0, u)
+        THREE.MathUtils.lerp(1.35, 1.25, u),
+        THREE.MathUtils.lerp(1.45, 1.55, u),
+        THREE.MathUtils.lerp(1.55, 1.7, u)
       );
     } else {
       const u = (t - 0.48) / 0.52;
       colors.push(
-        THREE.MathUtils.lerp(1.3, 1.5, u),
-        THREE.MathUtils.lerp(1.8, 2.2, u),
-        THREE.MathUtils.lerp(2.0, 2.4, u)
+        THREE.MathUtils.lerp(1.25, 1.15, u),
+        THREE.MathUtils.lerp(1.55, 1.65, u),
+        THREE.MathUtils.lerp(1.7, 1.85, u)
       );
     }
   }
@@ -442,11 +447,13 @@ export function createMonofinAssembly() {
   const monofin = new THREE.Group();
   monofin.name = "Monofin";
 
-  // Rubber pocket: darker than suit, lighter than carbon blade.
+  // Rubber pocket: lit navy with soft specular (OTS foreground — never black blob)
   const bootMat = finMat.clone();
-  bootMat.color.set(0x121e28);
-  bootMat.roughness = 0.62;
-  bootMat.metalness = 0.06;
+  bootMat.color.set(0x3a6078);
+  bootMat.emissive.set(0x2a4858);
+  bootMat.emissiveIntensity = 0.9;
+  bootMat.specular.set(0xc0e8f0);
+  bootMat.shininess = 48;
   monofin.add(makeRubberPocketBoot(bootMat));
 
   // Path-morph blade (thin proximal — boot carries rubber volume).

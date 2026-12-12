@@ -1,26 +1,31 @@
-import { CAM_OFFSET } from "./constants.js";
 import { freefallBlend } from "./buoyancy.js";
 import { damp } from "./math.js";
+
+/**
+ * Playable OTS framing — closer than legacy sim CAM_OFFSET so the monofin
+ * silhouette fills a readable share of the phone/desktop frame.
+ */
+export const OTS_CAM_OFFSET = Object.freeze({ x: 0.48, y: 1.58, z: 2.25 });
 
 /** Shoulder-cam Z pull-back scale from free-fall + speed. */
 export function cameraPullScale(depth, speed) {
   const ff = freefallBlend(depth);
-  return 1 + ff * 0.35 + Math.min(speed, 10) * 0.03;
+  return 1 + ff * 0.15 + Math.min(speed, 10) * 0.015;
 }
 
 /** Look-ahead distance along facing. */
 export function lookAheadDistance(speed) {
-  return 4.5 + speed * 0.25;
+  return 1.65 + speed * 0.12;
 }
 
 /** Extra look-down bias in free-fall. */
 export function lookDownBias(depth) {
-  return -0.2 - freefallBlend(depth) * 0.5;
+  return -0.05 - freefallBlend(depth) * 0.22;
 }
 
 /** Target FOV for speed / depth feel. */
 export function targetFov(depth, speed) {
-  return 52 + Math.min(speed, 10) * 0.4 + freefallBlend(depth) * 2.5;
+  return 42 + Math.min(speed, 10) * 0.25 + freefallBlend(depth) * 1.4;
 }
 
 /**
@@ -36,7 +41,7 @@ export function updateOverTheShoulderCamera({
   depth,
   dt,
   lookReady,
-  camOffset = CAM_OFFSET,
+  camOffset = OTS_CAM_OFFSET,
   tmp,
   camPos,
   lookTarget,
