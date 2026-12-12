@@ -70,6 +70,9 @@ export function qualityBudgets(tier = "high") {
       causticLoops: 3,
       shaftShader: true,
       undersideCaustics: false,
+      envMapSize: 16,
+      envMapIntervalSec: 1.6,
+      envMapMix: 0.72,
     };
   }
   if (t === "medium") {
@@ -90,6 +93,9 @@ export function qualityBudgets(tier = "high") {
       causticLoops: 4,
       shaftShader: true,
       undersideCaustics: true,
+      envMapSize: 32,
+      envMapIntervalSec: 0.55,
+      envMapMix: 0.85,
     };
   }
   return {
@@ -109,6 +115,9 @@ export function qualityBudgets(tier = "high") {
     causticLoops: 4,
     shaftShader: true,
     undersideCaustics: true,
+    envMapSize: 64,
+    envMapIntervalSec: 0.28,
+    envMapMix: 0.92,
   };
 }
 
@@ -122,12 +131,15 @@ export function qualityRelativeCost(tier = "high") {
   const verts = b.surfaceSegments * b.surfaceSegments;
   const fx = b.causticDiscs + b.shallowShafts + b.midShafts;
   const snow = b.snowNear + b.snowFar;
+  const envCost = (b.envMapSize || 32) / 64;
   const shader =
     (b.glitter ? 1.15 : 1) *
     (b.chromaticFringe ? 1.1 : 1) *
     (b.undersideCaustics ? 1.08 : 1) *
     (b.cloudOctaves / 3) *
-    (b.causticLoops / 4);
-  const raw = (verts / (72 * 72)) * 0.45 + (fx / 42) * 0.3 + (snow / 1600) * 0.15 + shader * 0.1;
+    (b.causticLoops / 4) *
+    (1 + 0.08 * envCost);
+  const raw =
+    (verts / (72 * 72)) * 0.45 + (fx / 42) * 0.3 + (snow / 1600) * 0.15 + shader * 0.1;
   return Math.round(raw * 1000) / 1000;
 }

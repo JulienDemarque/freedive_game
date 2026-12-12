@@ -1,9 +1,10 @@
 /**
- * Phone-safe air–water interface: Gerstner swell + Snell / Fresnel underside.
+ * Phone-safe air–water interface: Gerstner swell + physically based Snell underside.
  *
- * Beyond #17 / looking-up-surface-optics: n²T sky, dark TIR mirror, capillary
- * rim glitter, chromatic ~0.5° fringe, underside caustic shimmer, cloud bands,
- * wave-modulated shade.
+ * Per-pixel wave normals → Snell's law refract (n=1.333) + exact Fresnel.
+ * Transmitted rays sample procedural sky (window wobbles with waves).
+ * TIR samples a throttled low-res underwater cubemap (seabed / fog / rocks)
+ * with procedural fallback — never a black void.
  *
  * Techniques guided by IanCadle/Ultra-Water (MIT) underwater underside path:
  * roughness-blurred critical edge, deep-water TIR colour, sun transmission
@@ -21,6 +22,8 @@ export {
   FRESNEL_F0,
   GERSTNER_WAVES,
   gerstnerSteepnessSum,
+  criticalCos,
+  fresnelWaterExact,
 } from "./water-surface-math.js";
 
 const VERT = /* glsl */ `
@@ -32,6 +35,7 @@ uniform float uWaveCount; // 3–6 active Gerstner components
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying vec2 vXZ;
+varying vec2 vGridXZ; // undeformed world xz — Snell disc must ignore Gerstner lateral warp
 
 // PlaneGeometry is XY with +Z normal; mesh rot.x=-PI/2 maps local Z → world Y.
 // Displace in local space: (x,y) = horizontal, z = height.
@@ -51,6 +55,10 @@ void main() {
   vec2 xz = pos.xy;
   vec3 nAccum = vec3(0.0, 0.0, 1.0);
   vec3 disp = vec3(0.0);
+
+  // Undeformed grid in world XZ for a clean Snell disc
+  vec4 gridWorld = modelMatrix * vec4(position, 1.0);
+  vGridXZ = gridWorld.xz;
 
   // Wave table mirrors GERSTNER_WAVES; uWaveCount trims for low tier
   disp += gerstnerLocal(xz, uTime, vec2(1.0, 0.0), 0.11, 0.45, 0.55, 1.15, nAccum);
@@ -90,18 +98,22 @@ uniform float uChroma;       // 0/1 chromatic fringe
 uniform float uCloudOctaves; // 1–3
 uniform float uUndersideCaus;// 0/1
 uniform float uQuality;      // 0–1
-uniform float uWaveTilt;     // 0–1: how much Gerstner/capillary tilt Snell normals
+uniform float uWaveTilt;     // 0–1: wave normal weight for Snell
+uniform samplerCube uEnvMap; // underwater scene for TIR
+uniform float uEnvMix;       // 0–1 cubemap vs procedural blanket
+uniform float uEnvReady;     // 0/1 after first cubemap capture
 
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying vec2 vXZ;
+varying vec2 vGridXZ;
 
 const float IOR_W = 1.333;
 const float IOR_R = 1.331;
 const float IOR_B = 1.337;
 const float N2 = IOR_W * IOR_W;
 const float F0 = 0.02;
-// Ultra-Water: cos(critical) = sqrt(1 - 1/n²) ≈ 0.6614 — blur window edge by roughness
+// Ultra-Water: cos(critical) = sqrt(1 - 1/n²) ≈ 0.6614
 const float COS_CRIT = 0.6614;
 
 float fresnelSchlick(vec3 N, vec3 V, float f0) {
@@ -133,20 +145,44 @@ float vnoise(vec2 p) {
   return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
 }
 
-vec3 capillaryNormal(vec3 Nup) {
-  // Gentle capillary tilt — enough for glitter/rim wobble, not pixel hash silhouette
+// Analytic Gerstner normal in world XZ (matches VERT wave table) — smooth, not mesh-faceted
+void gerstnerNormalAccum(vec2 xz, float t, vec2 D, float A, float Q, float w, float phi, inout vec3 nAccum) {
+  float theta = dot(D, xz) * w + t * phi;
+  float c = cos(theta);
+  float s = sin(theta);
+  // World: X←D.x, Y←height, Z←D.y  (plane was XY then rot -PI/2)
+  nAccum.x -= D.x * w * A * c;
+  nAccum.z -= D.y * w * A * c;
+  nAccum.y -= Q * w * A * s;
+}
+
+vec3 waveFieldNormal() {
+  // Evaluate on undeformed grid so Snell cone stays coherent while rim wobbles
+  vec2 xz = vGridXZ;
+  vec3 nAccum = vec3(0.0, 1.0, 0.0);
+  float t = uTime;
+  gerstnerNormalAccum(xz, t, vec2(1.0, 0.0), 0.11, 0.45, 0.55, 1.15, nAccum);
+  gerstnerNormalAccum(xz, t, normalize(vec2(0.707, 0.707)), 0.08, 0.40, 0.85, 1.45, nAccum);
+  gerstnerNormalAccum(xz, t, normalize(vec2(-0.2, 0.98)), 0.06, 0.35, 1.05, 1.70, nAccum);
+  if (uQuality > 0.35) {
+    gerstnerNormalAccum(xz, t, normalize(vec2(0.85, -0.53)), 0.05, 0.32, 1.35, 2.05, nAccum);
+  }
+  if (uQuality > 0.7) {
+    gerstnerNormalAccum(xz, t, normalize(vec2(-0.65, 0.76)), 0.035, 0.28, 1.85, 2.40, nAccum);
+    gerstnerNormalAccum(xz, t, normalize(vec2(0.4, 0.92)), 0.025, 0.25, 2.35, 2.85, nAccum);
+  }
+  // Soft capillary on top (fine glitter / rim wobble)
   float e = 0.18;
-  vec2 p = vXZ * 1.8 + vec2(uTime * 0.28, -uTime * 0.2);
+  vec2 p = xz * 0.9 + vec2(t * 0.18, -t * 0.14);
   float n0 = vnoise(p);
   float nx = vnoise(p + vec2(e, 0.0)) - n0;
   float nz = vnoise(p + vec2(0.0, e)) - n0;
-  if (uGlitter > 0.5) {
-    vec2 p2 = vXZ * 3.6 + vec2(-uTime * 0.4, uTime * 0.32);
-    float n1 = vnoise(p2);
-    nx += 0.3 * (vnoise(p2 + vec2(e, 0.0)) - n1);
-    nz += 0.3 * (vnoise(p2 + vec2(0.0, e)) - n1);
-  }
-  return normalize(Nup + vec3(nx, 0.0, nz) * 0.22);
+  vec2 p2 = xz * 1.8 + vec2(-t * 0.22, t * 0.16);
+  float n1 = vnoise(p2);
+  nx += 0.4 * (vnoise(p2 + vec2(e, 0.0)) - n1);
+  nz += 0.4 * (vnoise(p2 + vec2(0.0, e)) - n1);
+  nAccum += vec3(nx, 0.0, nz) * mix(0.06, 0.12, uQuality);
+  return normalize(nAccum);
 }
 
 float fbm2(vec2 p) {
@@ -166,60 +202,75 @@ vec3 softClampSky(vec3 c) {
 
 vec3 sampleSky(vec3 dir) {
   vec3 d = normalize(dir);
-  float elev = clamp(d.y, -0.2, 1.0);
+  float elev = clamp(d.y, -0.15, 1.0);
+  // Snell compresses the full sky into the disc — horizon packs near the rim (low elev)
   float h = elev * 0.5 + 0.5;
+  float nearHorizon = 1.0 - smoothstep(0.02, 0.42, elev);
 
-  // Readable banded sky — mid values so clouds survive etendue + ACES
-  vec3 bandHorizon = vec3(0.42, 0.62, 0.76);
-  vec3 bandMid = vec3(0.3, 0.54, 0.8);
-  vec3 bandZenith = vec3(0.18, 0.4, 0.84);
-  bandHorizon = mix(bandHorizon, uSkyHorizon * 0.7, 0.35);
-  bandZenith = mix(bandZenith, uSkyZenith * 0.5, 0.4);
-  vec3 sky = mix(bandHorizon, bandMid, smoothstep(0.1, 0.48, h));
-  sky = mix(sky, bandZenith, smoothstep(0.45, 0.9, h));
+  vec3 bandHorizon = vec3(0.55, 0.72, 0.82);
+  vec3 bandMid = vec3(0.28, 0.52, 0.82);
+  vec3 bandZenith = vec3(0.14, 0.36, 0.86);
+  bandHorizon = mix(bandHorizon, uSkyHorizon * 0.85, 0.4);
+  bandZenith = mix(bandZenith, uSkyZenith * 0.55, 0.35);
+  vec3 sky = mix(bandHorizon, bandMid, smoothstep(0.05, 0.42, h));
+  sky = mix(sky, bandZenith, smoothstep(0.4, 0.92, h));
+  // Brighter, warmer compressed horizon band at the disc edge
+  sky = mix(sky, vec3(0.72, 0.82, 0.9), nearHorizon * 0.55);
 
-  vec2 cloudUv = d.xz / max(0.2, d.y + 0.35);
-  cloudUv += vec2(uTime * 0.007, -uTime * 0.005);
-  float clouds = fbm2(cloudUv * 1.8);
-  float cloudBody = smoothstep(0.3, 0.62, clouds);
-  float cloudShade = fbm2(cloudUv * 3.4 + 9.0);
-  // High-contrast cloud sheets readable through the compressed Snell disc
-  vec3 cloudLit = vec3(0.88, 0.92, 0.98);
-  vec3 cloudDim = vec3(0.38, 0.5, 0.68);
+  // Sharper cloud sheets — higher frequency, harder edges
+  vec2 cloudUv = d.xz / max(0.16, d.y + 0.25);
+  cloudUv += vec2(uTime * 0.005, -uTime * 0.0035);
+  float clouds = fbm2(cloudUv * 3.2);
+  float cloudBody = smoothstep(0.42, 0.55, clouds);
+  float cloudShade = fbm2(cloudUv * 5.5 + 9.0);
+  float edge = smoothstep(0.4, 0.5, clouds) * (1.0 - smoothstep(0.52, 0.72, clouds));
+  vec3 cloudLit = vec3(0.98, 0.99, 1.0);
+  vec3 cloudDim = vec3(0.28, 0.4, 0.58);
   vec3 cloudCol = mix(cloudDim, cloudLit, cloudShade);
-  float cloudMask = cloudBody * 0.85 * clamp(elev + 0.12, 0.0, 1.0);
+  float cloudMask = cloudBody * 0.95 * clamp(elev + 0.05, 0.0, 1.0);
   sky = mix(sky, cloudCol, cloudMask);
+  sky += vec3(0.15, 0.16, 0.18) * edge * 0.5 * clamp(elev, 0.0, 1.0);
 
   if (uCloudOctaves > 1.5) {
-    float streaks = fbm2(cloudUv * vec2(0.45, 3.2) + 2.5);
-    streaks = smoothstep(0.45, 0.8, streaks);
-    sky = mix(sky, vec3(0.78, 0.88, 0.96), streaks * 0.45 * clamp(elev, 0.0, 1.0));
+    float streaks = fbm2(cloudUv * vec2(0.5, 3.6) + 2.5);
+    streaks = smoothstep(0.48, 0.78, streaks);
+    sky = mix(sky, vec3(0.85, 0.9, 0.98), streaks * 0.4 * clamp(elev, 0.0, 1.0));
   }
 
-  // Tame sun: warm disc + soft halo — never a clipped white plate
+  // Tame sun + glitter streaks toward the rim
   vec3 sunDir = normalize(vec3(0.28, 0.9, 0.18));
   float sunDot = max(dot(d, sunDir), 0.0);
-  sky += vec3(1.0, 0.9, 0.7) * pow(sunDot, 280.0) * 0.35;
-  sky += vec3(1.0, 0.88, 0.68) * pow(sunDot, 64.0) * 0.12;
-  sky += vec3(0.9, 0.82, 0.7) * pow(sunDot, 10.0) * 0.04;
+  sky += vec3(1.0, 0.92, 0.72) * pow(sunDot, 320.0) * 0.4;
+  sky += vec3(1.0, 0.88, 0.7) * pow(sunDot, 72.0) * 0.14;
+  sky += vec3(0.95, 0.85, 0.7) * pow(sunDot, 12.0) * 0.05;
+  // Radial sun glitter streaks (wave-warped)
+  float az = atan(d.x, d.z);
+  float streak = pow(max(sunDot, 0.0), 6.0)
+               * (0.55 + 0.45 * sin(az * 14.0 + uTime * 1.2 + vXZ.x * 0.15));
+  streak *= 0.6 + 0.4 * vnoise(vec2(az * 3.0, elev * 8.0) + uTime * 0.2);
+  sky += vec3(1.0, 0.95, 0.85) * streak * 0.08 * (0.35 + 0.65 * nearHorizon);
 
-  sky += vec3(0.08, 0.1, 0.09) * pow(1.0 - clamp(elev, 0.0, 1.0), 2.4);
   return softClampSky(max(sky, vec3(0.0)));
 }
 
-// Wave-driven shade: Gerstner/capillary normals paint structure across the disc
-vec3 waveModulateSky(vec3 sky, vec3 Nup, vec3 Tdir) {
+// Organic wave luminance (fbm + soft swell) — avoid honeycomb/cell grids
+float surfaceRipple(vec3 Nup) {
   float tilt = length(Nup.xz);
-  float facing = clamp(Nup.y, 0.0, 1.0);
+  float swell = 0.55 * sin(vGridXZ.x * 0.35 + uTime * 0.7)
+              + 0.45 * sin(dot(vGridXZ, vec2(0.65, 0.75)) * 0.42 - uTime * 0.85);
+  float organic = fbm2(vGridXZ * 0.22 + uTime * 0.08) - 0.35;
+  float fine = vnoise(vGridXZ * 0.55 + uTime * 0.15) - 0.5;
+  return clamp(0.7 + 0.18 * clamp(Nup.y, 0.0, 1.0) - 0.22 * tilt + 0.18 * swell + 0.35 * organic + 0.1 * fine, 0.48, 1.25);
+}
+
+vec3 waveModulateSky(vec3 sky, vec3 Nup, vec3 Tdir) {
   float sunLean = clamp(dot(normalize(Nup), normalize(vec3(0.28, 0.9, 0.18))), 0.0, 1.0);
-  float shade = 0.58 + 0.3 * facing + 0.28 * sunLean - 0.32 * tilt;
-  vec3 cool = sky * vec3(0.8, 0.94, 1.12);
-  vec3 warm = sky * vec3(1.1, 1.04, 0.9);
-  sky = mix(cool, warm, sunLean * 0.85);
-  float ripple = 0.84 + 0.22 * vnoise(Tdir.xz * 4.8 + uTime * 0.16);
-  ripple *= 0.9 + 0.16 * vnoise(vXZ * 0.4 + uTime * 0.07);
-  float bands = 0.92 + 0.14 * sin(vXZ.x * 0.7 + uTime * 0.35) * sin(vXZ.y * 0.55 - uTime * 0.22);
-  return softClampSky(sky * clamp(shade, 0.42, 1.28) * ripple * bands);
+  float shade = surfaceRipple(Nup) + 0.12 * sunLean;
+  vec3 cool = sky * vec3(0.9, 0.97, 1.08);
+  vec3 warm = sky * vec3(1.06, 1.02, 0.94);
+  sky = mix(cool, warm, sunLean * 0.5);
+  float ripple = 0.9 + 0.12 * vnoise(Tdir.xz * 2.8 + uTime * 0.14);
+  return softClampSky(sky * clamp(shade * ripple, 0.55, 1.2));
 }
 
 float undersideCaustic(vec2 xz, float t) {
@@ -232,25 +283,82 @@ float undersideCaustic(vec2 xz, float t) {
   return pow(caus * 0.125 + 0.5, 3.0);
 }
 
-// Dark TIR mirror with faint seabed / upwelling structure (Snell's blanket)
-vec3 snellBlanket(vec3 I, vec3 Nw) {
+// Lit TIR mirror of water column + seabed (never black void / glass-orb backdrop)
+vec3 snellBlanket(vec3 I, vec3 Nw, vec3 Nup) {
   vec3 R = reflect(I, Nw);
+  R = normalize(mix(R, vec3(R.x, -max(abs(R.y), 0.35), R.z), 0.45));
   float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
-  // Near-black open ocean with faint seabed bounce (readable, not fog-bright)
-  vec3 tir = uUnderColor * (0.16 + 0.55 * up);
-  vec2 bedUv = R.xz * 2.2 + vXZ * 0.1;
-  float bed = fbm2(bedUv * 1.5);
-  float ridges = fbm2(bedUv * 3.4 + 4.0);
-  float dunes = fbm2(bedUv * 0.7 - 2.0);
-  bed = smoothstep(0.22, 0.68, bed) * (0.45 + 0.55 * ridges);
-  tir += vec3(0.05, 0.13, 0.14) * bed;
-  tir += vec3(0.03, 0.08, 0.09) * smoothstep(0.3, 0.75, dunes) * 0.55;
-  tir += vec3(0.015, 0.04, 0.05) * (0.35 + 0.65 * uTurbidity);
-  float deep = clamp(1.0 - R.y, 0.0, 1.0);
-  tir *= mix(1.0, 0.4, deep * (1.0 - 0.5 * uTurbidity));
-  float fall = exp(-uDepth * 0.02);
+  // Dimmer than sky porthole; still clearly lit (never black / neon void)
+  vec3 fogShallow = vec3(0.07, 0.2, 0.24);
+  vec3 fogDeep = vec3(0.02, 0.07, 0.11);
+  vec3 fog = mix(fogShallow, fogDeep, clamp(uDepth / 18.0, 0.0, 1.0));
+  fog = mix(fog, uUnderColor * 1.5, 0.45);
+  vec3 tir = fog * (0.75 + 0.4 * up);
+
+  // Readable seabed / rock / algae mirror (the “ring” divers see outside Snell)
+  vec2 bedUv = R.xz * (0.85 + 0.03 * uDepth) + vGridXZ * 0.04;
+  float dunes = fbm2(bedUv * 0.35 - 1.5);
+  float sand = fbm2(bedUv * 1.2 + 2.0);
+  float ridges = fbm2(bedUv * 2.8 + 5.0);
+  float rocks = smoothstep(0.52, 0.78, fbm2(bedUv * 2.2 + 9.0));
+  float pebbles = smoothstep(0.62, 0.88, fbm2(bedUv * 5.5 - 3.0));
+  float flora = smoothstep(0.4, 0.72, fbm2(bedUv * 1.6 - uTime * 0.015));
+  // Looking “down” the reflected ray → more bed; toward surface horizon → lighter water
+  float bedAmt = (1.0 - up) * 0.55 + 0.45;
+  vec3 sandCol = vec3(0.22, 0.36, 0.3);
+  vec3 rockCol = vec3(0.04, 0.08, 0.1);
+  vec3 floraCol = vec3(0.1, 0.28, 0.16);
+  vec3 bedCol = mix(sandCol, rockCol, rocks * 0.9);
+  bedCol = mix(bedCol, floraCol, flora * 0.65 * (1.0 - clamp(uDepth / 28.0, 0.0, 1.0)));
+  bedCol *= 0.55 + 0.7 * sand + 0.45 * ridges + 0.25 * pebbles;
+  tir = mix(tir, bedCol, clamp(bedAmt * 0.95, 0.0, 0.95));
+  float horizon = smoothstep(0.15, 0.7, up) * (0.35 + 0.65 * dunes);
+  tir += fog * horizon * 0.55;
+  tir += vec3(0.04, 0.1, 0.12) * (0.4 + 0.6 * uTurbidity);
+
+  float rip = surfaceRipple(Nup);
+  // Stronger wave modulation so the mirror reads as a surface, not fog volume
+  tir *= mix(0.7, 1.25, clamp(rip, 0.0, 1.0));
+  float fall = exp(-uDepth * 0.025);
   tir *= mix(0.6, 1.0, fall);
-  return max(tir, vec3(0.012, 0.032, 0.04));
+  return max(tir, fog * 0.5);
+}
+
+// Soft-blurred cubemap sample (cheap; hides 16–64² face blockiness)
+vec3 sampleEnvSoft(vec3 dir) {
+  vec3 d = normalize(dir);
+  vec3 col = textureCube(uEnvMap, d).rgb;
+  if (uQuality > 0.35) {
+    float s = mix(0.04, 0.022, uQuality);
+    vec3 t1 = normalize(cross(d, vec3(0.0, 1.0, 0.02)));
+    if (length(t1) < 1e-3) t1 = vec3(1.0, 0.0, 0.0);
+    vec3 t2 = normalize(cross(d, t1));
+    col += textureCube(uEnvMap, normalize(d + t1 * s)).rgb;
+    col += textureCube(uEnvMap, normalize(d - t1 * s)).rgb;
+    col += textureCube(uEnvMap, normalize(d + t2 * s)).rgb;
+    col += textureCube(uEnvMap, normalize(d - t2 * s)).rgb;
+    col *= 0.2;
+  }
+  return col;
+}
+
+// Cubemap TIR: seabed / rocks / column, fogged; procedural dominates to avoid cube artifacts
+vec3 sampleTir(vec3 I, vec3 Nw, vec3 Nup) {
+  vec3 R = reflect(I, Nw);
+  // Bias reflection toward the bed so the mirror ring shows rocks/sand, not only fog column
+  R = normalize(mix(R, vec3(R.x, -max(abs(R.y), 0.35), R.z), 0.45));
+  vec3 procedural = snellBlanket(I, Nw, Nup);
+  if (uEnvReady < 0.5 || uEnvMix < 0.01) return procedural;
+  vec3 env = sampleEnvSoft(R);
+  // Kill near-black cube voids / snow sparkles → lean on fog color
+  float luma = dot(env, vec3(0.3, 0.5, 0.2));
+  env = mix(uUnderColor * 1.6, env, smoothstep(0.02, 0.18, luma));
+  float vis = exp(-uDepth * 0.038) * (0.5 + 0.5 * uEnvMix);
+  env = mix(uUnderColor * 1.5, env, clamp(vis, 0.25, 0.9));
+  env *= surfaceRipple(Nup);
+  // Cube adds structure; procedural seabed dominates so low-res faces never block
+  float mixW = clamp(uEnvMix * mix(0.4, 0.62, uQuality), 0.0, 0.7);
+  return mix(procedural, env, mixW);
 }
 
 void main() {
@@ -260,101 +368,107 @@ void main() {
   vec3 col;
 
   if (fromBelow) {
-    vec3 Ncap = capillaryNormal(Nbase);
-    // Keep enough Gerstner/capillary tilt for a rippled rim at every depth
-    float tilt = clamp(uWaveTilt, 0.55, 1.0);
-    vec3 Nup = normalize(mix(vec3(0.0, 1.0, 0.0), Ncap, tilt));
-    vec3 Nw = -Nup;
-    float F = fresnelWater(I, Nup, IOR_W);
-    float Ttrans = 1.0 - F;
-    vec3 tir = snellBlanket(I, Nw);
+    // Physically based Snell: analytic wave normals (not mesh facets → no crystal orb)
+    vec3 Nwave = waveFieldNormal();
+    // Tiny mesh contribution for displacement continuity
+    vec3 Nmesh = Nbase;
+    if (Nmesh.y < 0.0) Nmesh = -Nmesh;
+    vec3 Nup = normalize(mix(Nwave, Nmesh, 0.12));
+    float tilt = clamp(uWaveTilt, 0.45, 0.85);
+    Nup = normalize(mix(vec3(0.0, 1.0, 0.0), Nup, tilt));
+    vec3 Nw = -Nup; // interface normal facing into water (incident side)
 
+    // Incidence cosine vs upward normal (looking up ⇒ ~1); refract uses wave Nw
+    float cosi = clamp(dot(normalize(I), Nup), 0.0, 1.0);
+    float F = fresnelWater(I, Nup, IOR_W); // 1.0 past critical (~48.6°)
+    float Ttrans = 1.0 - F;
+
+    // Snell's law water→air (eta = n_w / n_a). Zero length ⇒ TIR.
     vec3 Tr = refract(I, Nw, IOR_R);
     vec3 Tb = refract(I, Nw, IOR_B);
     vec3 Tdir = refract(I, Nw, IOR_W);
+    bool transmit = length(Tdir) > 1e-4;
 
-    // Crisp anti-aliased critical edge — narrow AA so rim stays readable
-    float cosi = clamp(dot(normalize(I), normalize(Nup)), 0.0, 1.0);
-    float edgeW = mix(0.012, 0.008, uQuality);
-    float win = smoothstep(COS_CRIT - edgeW, COS_CRIT + edgeW, cosi);
+    vec3 tir = sampleTir(I, Nw, Nup);
+    vec3 sky = tir;
 
-    bool fullTir = length(Tdir) < 1e-4;
-
-    if (fullTir || win < 0.001) {
-      col = tir;
-    } else {
-      vec3 dirR = length(Tr) > 1e-4 ? normalize(Tr) : normalize(-Nw);
+    if (transmit) {
+      vec3 dirR = length(Tr) > 1e-4 ? normalize(Tr) : normalize(Tdir);
       vec3 dirB = length(Tb) > 1e-4 ? normalize(Tb) : dirR;
-      vec3 dirM = length(Tdir) > 1e-4 ? normalize(Tdir) : normalize(-Nw);
-      vec3 skyR = sampleSky(dirR);
-      vec3 skyB = sampleSky(dirB);
-      vec3 sky;
+      vec3 dirM = normalize(Tdir);
       if (uChroma > 0.5) {
+        vec3 skyR = sampleSky(dirR);
+        vec3 skyB = sampleSky(dirB);
         sky = vec3(skyR.r, 0.5 * (skyR.g + skyB.g), skyB.b);
       } else {
         sky = sampleSky(dirM);
       }
       sky = waveModulateSky(sky, Nup, dirM);
-      // Partial etendue — leave headroom for cloud structure under ACES
-      float etendue = mix(1.0, N2, 0.28);
-      // Rim transmission death: T plunges near critical → bright center, darkening rim
-      float rimT = pow(max(Ttrans, 0.0), 1.35);
-      sky *= uSkyLum * etendue * max(rimT, 0.03);
-      sky *= exp(-uDepth * 0.006);
-      sky = softClampSky(sky);
-
-      // Prefer sky inside window; Fresnel only softens the last degrees (readable disc)
-      float fMix = smoothstep(0.62, 0.99, F);
-      col = mix(sky, tir, fMix);
-      col = mix(tir, col, win);
-
-      // Bright cyan-white rim band just inside the critical edge
-      float rim = smoothstep(COS_CRIT - 0.085, COS_CRIT - 0.012, cosi)
-                * (1.0 - smoothstep(COS_CRIT - 0.012, COS_CRIT + edgeW, cosi));
-      col += vec3(0.85, 1.0, 1.1) * rim * uSkyLum * 1.35 * win;
-
-      // Chromatic fringe along the critical rim
-      if (uChroma > 0.5) {
-        float fringe = (1.0 - step(1e-4, length(Tb))) * step(1e-4, length(Tr));
-        fringe = max(fringe, rim * 0.75);
-        vec3 fringeCol = col * vec3(1.22, 0.9, 0.78) + vec3(0.18, 0.04, 0.02) * uSkyLum;
-        col = mix(col, fringeCol, fringe * 0.7);
+      // Snell packs horizon to the disc rim
+      float snellT = clamp((cosi - COS_CRIT) / max(1.0 - COS_CRIT, 1e-3), 0.0, 1.0);
+      float rimProx = 1.0 - snellT;
+      vec3 horizonBand = mix(uSkyHorizon * 1.05, vec3(0.88, 0.92, 0.98), 0.55);
+      sky = mix(sky, horizonBand, rimProx * rimProx * 0.65);
+      float etendue = mix(1.05, N2, 0.28);
+      // Keep sky a bright porthole vs TIR at every depth (no inverted dark orb)
+      float skyGain = max(uSkyLum, 0.55) * etendue * max(pow(max(Ttrans, 0.0), 0.85), 0.35);
+      sky *= skyGain;
+      sky *= mix(1.15, 0.78, clamp(uDepth / 22.0, 0.0, 1.0));
+      // Floor luminance so deep shots never go darker than the mirror
+      float skyLum = dot(sky, vec3(0.3, 0.5, 0.2));
+      float tirLum = dot(tir, vec3(0.3, 0.5, 0.2));
+      if (skyLum < tirLum * 1.35) {
+        sky *= (tirLum * 1.35) / max(skyLum, 1e-3);
       }
+      sky = softClampSky(sky);
+    }
+
+    // Fresnel mix: transmit sky inside cone, mirror outside
+    col = mix(sky, tir, F);
+
+    // Crisp rim brightening + dispersion near critical (glittering wobble)
+    float nearCrit = exp(-pow((cosi - COS_CRIT) / 0.032, 2.0));
+    float rim = nearCrit * (0.7 + 0.3 * (1.0 - F));
+    col += vec3(0.85, 0.95, 1.0) * rim * 0.22 * max(uSkyLum, 0.5);
+    if (uChroma > 0.5) {
+      vec3 warm = col * vec3(1.15, 0.95, 0.86);
+      vec3 cool = col * vec3(0.88, 0.98, 1.12);
+      float side = clamp((cosi - COS_CRIT) / 0.04, -1.0, 1.0);
+      col = mix(col, mix(warm, cool, side * 0.5 + 0.5), rim * 0.5);
     }
 
     if (uGlitter > 0.5) {
-      // Sparse flecks on the critical rim — glitter, not a noise band
-      float rimBand = smoothstep(COS_CRIT - 0.09, COS_CRIT - 0.02, cosi)
-                    * (1.0 - smoothstep(COS_CRIT - 0.02, COS_CRIT + 0.03, cosi));
-      float spark = pow(hash21(floor(vXZ * 36.0) + floor(uTime * 3.0)), 16.0);
-      spark += 0.55 * pow(hash21(floor(vXZ * 64.0) - floor(uTime * 4.5)), 20.0);
-      col += vec3(0.95, 0.98, 1.0) * spark * rimBand * uSkyLum * 1.8;
-      col += vec3(1.0, 0.75, 0.4) * spark * rimBand * uSkyLum * 0.35;
+      float g0 = vnoise(vXZ * 3.2 + vec2(uTime * 0.35, -uTime * 0.28));
+      float g1 = vnoise(vXZ * 6.5 - vec2(uTime * 0.5, uTime * 0.2));
+      float sheen = smoothstep(0.58, 0.9, g0) * smoothstep(0.4, 0.78, g1);
+      float glitterGate = rim * (0.4 + 0.6 * pow(max(dot(Nup, normalize(vec3(0.28, 0.9, 0.18))), 0.0), 2.5));
+      col += vec3(0.98, 0.99, 1.0) * sheen * glitterGate * max(uSkyLum, 0.5) * 0.35;
     }
 
     if (uUndersideCaus > 0.5) {
       float caus = undersideCaustic(vXZ, uTime);
       float sunAlign = pow(max(dot(normalize(-I), normalize(vec3(0.28, 0.9, 0.18))), 0.0), 4.0);
-      float causGate = Ttrans * uSkyLum * (0.3 + 0.7 * sunAlign) * (1.0 - smoothstep(16.0, 24.0, uDepth));
-      col += vec3(0.65, 0.9, 1.0) * caus * causGate * 0.1;
+      float causGate = Ttrans * uSkyLum * (0.35 + 0.65 * sunAlign) * (1.0 - smoothstep(14.0, 22.0, uDepth));
+      col += vec3(0.55, 0.82, 0.92) * caus * causGate * 0.04;
     }
 
+    // Wave luminance continuous across disc + mirror
+    col *= surfaceRipple(Nup);
     col = softClampSky(col);
   } else {
     vec3 V = normalize(cameraPosition - vWorldPos);
     float F = fresnelSchlick(Nbase, V, F0);
     vec3 body = mix(vec3(0.12, 0.42, 0.48), vec3(0.05, 0.18, 0.28), clamp(uDepth / 12.0, 0.0, 1.0));
     vec3 refl = sampleSky(reflect(-V, Nbase));
-    float tilt = length(Nbase.xz);
-    body *= 0.85 + 0.25 * clamp(Nbase.y, 0.0, 1.0) - 0.15 * tilt;
+    float tiltAmt = length(Nbase.xz);
+    body *= 0.85 + 0.25 * clamp(Nbase.y, 0.0, 1.0) - 0.15 * tiltAmt;
     col = mix(body, refl, F);
   }
 
-  // Large plane (~140): keep underside opaque well past the Snell disc
-  float radial = 1.0 - smoothstep(58.0, 69.0, length(vXZ));
+  // Large plane (~220): keep underside opaque well past wide-FOV Snell framing
+  float radial = 1.0 - smoothstep(95.0, 108.0, length(vGridXZ));
   float alpha = uOpacity * radial;
   if (fromBelow) {
-    // Fully opaque underside — scene clear color must not wash the Snell disc
     alpha = clamp(0.998 * radial, 0.0, 1.0);
   }
 
@@ -367,6 +481,7 @@ void main() {
  *   surfaceY?: number, size?: number, segments?: number,
  *   waveCount?: number, glitter?: boolean, chromaticFringe?: boolean,
  *   cloudOctaves?: number, undersideCaustics?: boolean, quality?: number,
+ *   envMap?: THREE.CubeTexture | null, envMix?: number,
  * }} opts
  */
 export function createWaterSurface(opts = {}) {
@@ -380,7 +495,13 @@ export function createWaterSurface(opts = {}) {
     cloudOctaves = 3,
     undersideCaustics = true,
     quality = 1,
+    envMap = null,
+    envMix = 0.85,
   } = opts;
+
+  // Placeholder cube so samplerCube is always bound before first capture
+  const placeholder = new THREE.CubeTexture();
+  placeholder.colorSpace = THREE.SRGBColorSpace;
 
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -398,7 +519,10 @@ export function createWaterSurface(opts = {}) {
       uCloudOctaves: { value: cloudOctaves },
       uUndersideCaus: { value: undersideCaustics ? 1 : 0 },
       uQuality: { value: quality },
-      uWaveTilt: { value: 1 },
+      uWaveTilt: { value: 0.85 },
+      uEnvMap: { value: envMap || placeholder },
+      uEnvMix: { value: envMix },
+      uEnvReady: { value: envMap ? 1 : 0 },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { updateKelpForest } from "./flora.js";
 import { detectQualityTier, qualityBudgets, qualityRelativeCost } from "./quality.js";
+import { createUnderwaterEnvMap } from "./underwater-envmap.js";
 import { createWorld } from "./world.js";
 import {
   abyssGlowScale,
@@ -94,6 +95,27 @@ export function createAtmosphere(opts) {
 
   const world = createWorld({ scene, surfaceY, quality: budgets });
 
+  // Throttled underwater cubemap for Snell TIR (seabed / rocks / column)
+  const envMap = createUnderwaterEnvMap({ renderer, scene, tier });
+  envMap.setHiddenDuringCapture([
+    world.surface,
+    world.surfaceHalo,
+    world.causticPlane,
+    world.snowNear,
+    world.snowFar,
+    world.causticGroup,
+    world.shaftGroup,
+    world.depthRingGroup,
+  ]);
+  // Look-up QA may hide these for the main camera — still need them in the TIR cube
+  envMap.setShownDuringCapture([world.seabed, world.kelpGroup, world.waterGroup]);
+  const surfMat0 = world.surfaceMaterial ?? world.surface.material;
+  if (surfMat0?.uniforms?.uEnvMap) {
+    surfMat0.uniforms.uEnvMap.value = envMap.texture;
+    surfMat0.uniforms.uEnvMix.value = budgets.envMapMix ?? envMap.budgets.envMix;
+    surfMat0.uniforms.uEnvReady.value = 0;
+  }
+
   function setTurbidity(value) {
     turbidity = clampTurbidity(value);
   }
@@ -134,22 +156,31 @@ export function createAtmosphere(opts) {
     const surfMat = world.surfaceMaterial ?? world.surface.material;
     if (surfMat?.uniforms) {
       const { mulB, mulG } = spectralMul(depth, turbidity);
-      // Kd dims the disc; keep headroom so clouds/sun don't ACES-clip to white
-      surfMat.uniforms.uSkyLum.value = THREE.MathUtils.clamp(0.48 * mulB + 0.22 * mulG, 0.02, 0.7);
-      surfMat.uniforms.uSkyZenith.value.setHex(depth < 12 ? 0xd8eefc : 0xa8c8e0);
-      surfMat.uniforms.uSkyHorizon.value.setHex(depth < 12 ? 0x9ec8d4 : 0x5a90a4);
+      // Keep sky disc a bright porthole vs TIR at mid/deep (no inverted dark orb)
+      surfMat.uniforms.uSkyLum.value = THREE.MathUtils.clamp(0.78 * mulB + 0.32 * mulG, 0.48, 1.05);
+      surfMat.uniforms.uSkyZenith.value.setHex(depth < 12 ? 0xe8f6ff : depth < 20 ? 0xc8e0f0 : 0xa8c8e0);
+      surfMat.uniforms.uSkyHorizon.value.setHex(depth < 12 ? 0xb8dce8 : depth < 20 ? 0x88b8c8 : 0x6a98a8);
       surfMat.uniforms.uTurbidity.value = turbidity;
       surfMat.uniforms.uDepth.value = depth;
       surfMat.uniforms.uOpacity.value = THREE.MathUtils.clamp(snellOp + 0.2 * (1 - Math.min(1, depth / 18)), 0.04, 0.9);
-      // Enough Gerstner tilt for a rippled rim at all depths; never fully flatten
+      // Analytic wave tilt — enough rim wobble without faceted crystal look
       if (surfMat.uniforms.uWaveTilt) {
-        surfMat.uniforms.uWaveTilt.value = THREE.MathUtils.clamp(0.82 + depth / 50, 0.82, 1);
+        surfMat.uniforms.uWaveTilt.value = THREE.MathUtils.clamp(0.55 + depth / 140, 0.55, 0.72);
       }
-      // Open-ocean TIR blanket: deep near-black (#041820), lift slightly with turbidity
-      const ur = (0x04 + Math.round(6 * turbidity)) / 255;
-      const ug = (0x18 + Math.round(10 * turbidity)) / 255;
-      const ub = (0x20 + Math.round(12 * turbidity)) / 255;
-      surfMat.uniforms.uUnderColor.value.setRGB(ur, ug, ub);
+      if (surfMat.uniforms.uEnvMix) {
+        // Cube adds rock/kelp silhouette; procedural carries most of the mirror read
+        const depthFade = 1 - Math.min(0.35, depth / 50);
+        surfMat.uniforms.uEnvMix.value = (budgets.envMapMix ?? 0.85) * depthFade;
+      }
+      // Lit TIR under-color tracks fog/depth (not a black planet-cap void)
+      const fogHex = fogColorAtDepth(depth, turbidity).hex;
+      const fogCol = new THREE.Color(fogHex);
+      const lift = 0.55 + 0.25 * (1 - Math.min(1, depth / 24));
+      surfMat.uniforms.uUnderColor.value.setRGB(
+        fogCol.r * lift * 0.55,
+        fogCol.g * lift * 0.7,
+        fogCol.b * lift * 0.75
+      );
       world.surface.visible = depth < 35 || snellOp > 0.02;
     }
     // Halo stays off — Snell rim glitter / chroma own the edge look
@@ -225,10 +256,16 @@ export function createAtmosphere(opts) {
 
   function updateFx(dt, time, diverPos) {
     const px = diverPos?.x ?? 0;
+    const py = diverPos?.y ?? -5;
     const pz = diverPos?.z ?? 0;
 
     const surfMat = world.surfaceMaterial ?? world.surface.material;
     if (surfMat?.uniforms?.uTime) surfMat.uniforms.uTime.value = time;
+    // Refresh underwater cubemap (throttled by tier). Keep seabed visible for capture.
+    const didEnv = envMap.update(time, { x: px, y: py, z: pz });
+    if (didEnv && surfMat?.uniforms?.uEnvReady) {
+      surfMat.uniforms.uEnvReady.value = 1;
+    }
     const causMat = world.causticMaterial ?? world.causticPlane.material;
     if (causMat?.uniforms?.uTime) causMat.uniforms.uTime.value = time;
     world.causticPlane.position.x = px * 0.15;
@@ -280,6 +317,25 @@ export function createAtmosphere(opts) {
     update,
     updateFx,
     world,
+    envMap,
+    /** Force a cubemap refresh (visual QA / look-up). Enables throttled updates. */
+    refreshEnvMap(diverPos) {
+      envMap.setEnabled(true);
+      envMap.forceUpdate();
+      const pos = diverPos || { x: 0, y: -5, z: 0 };
+      const did = envMap.update(1e9, pos, { force: true });
+      const surfMat = world.surfaceMaterial ?? world.surface.material;
+      if (did && surfMat?.uniforms?.uEnvReady) surfMat.uniforms.uEnvReady.value = 1;
+      return did;
+    },
+    /** Stop CubeCamera captures (normal OTS / after look-up QA). */
+    setEnvMapEnabled(on) {
+      envMap.setEnabled(on);
+      if (!on) {
+        const surfMat = world.surfaceMaterial ?? world.surface.material;
+        if (surfMat?.uniforms?.uEnvReady) surfMat.uniforms.uEnvReady.value = 0;
+      }
+    },
     setTurbidity,
     getTurbidity: () => turbidity,
     quality: budgets,

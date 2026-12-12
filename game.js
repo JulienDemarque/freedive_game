@@ -457,35 +457,53 @@ function updateDiverAnim(dt) {
 
 /** Visual-QA override: null = normal OTS, "ots" = locked closer OTS, "lookup" = Snell. */
 let qaCameraMode = null;
+/** Degrees off nadir for look-up (0 = straight up, 30 / 60 = oblique). */
+let qaLookTilt = 0;
 
 function updateCamera(dt) {
   if (qaCameraMode === "lookup" && diver) {
-    // Near-nadir wide FOV: Snell ~97° disc fills frame with a dark TIR ring outside.
+    // Wide FOV so ~97° Snell disc sits IN a field of lit TIR mirror (not a planet filling the frame).
     const d = Math.max(2.5, state.depth);
-    const bias = d * 0.28; // slight aim offset so rim/glitter read on one side
-    camera.up.set(0, 0, -1);
-    camera.position.set(diver.position.x, diver.position.y + 0.2, diver.position.z);
-    camera.lookAt(diver.position.x + bias * 0.7, 0.08, diver.position.z + bias * 0.55);
-    camera.fov = 108;
+    const tiltRad = (qaLookTilt || 0) * (Math.PI / 180);
+    const bias = d * 0.18;
+    camera.position.set(diver.position.x, diver.position.y + 0.12, diver.position.z);
+    // lookTilt=0 → nadir up; 30/60 → oblique through the window into the mirror ring
+    if (tiltRad < 0.02) {
+      camera.up.set(0, 0, -1);
+      camera.lookAt(
+        diver.position.x + bias * 0.55,
+        Math.min(0.8, diver.position.y + d * 0.85),
+        diver.position.z + bias * 0.35
+      );
+      camera.fov = Math.min(142, 122 + d * 1.15);
+    } else {
+      // Oblique: keep lookAt on the surface plane so we don't fall off into clear-color void
+      camera.up.set(0, 1, 0);
+      const lateral = Math.tan(tiltRad) * d * 1.15;
+      camera.lookAt(
+        diver.position.x + lateral,
+        0.02,
+        diver.position.z + bias * 0.2
+      );
+      camera.fov = Math.min(118, 92 + d * 0.55 + (1.0 - Math.min(tiltRad / 1.2, 1.0)) * 18);
+    }
     camera.updateProjectionMatrix();
     if (renderer) {
-      renderer.toneMappingExposure = Math.min(renderer.toneMappingExposure, 0.66);
-      // Dark clear + no fog so any mesh miss matches TIR (not teal wash)
-      renderer.setClearColor(0x041820, 1);
+      renderer.toneMappingExposure = Math.min(renderer.toneMappingExposure, 0.85);
+      // Clear matches dim TIR teal (not bright cyan) if mesh edge is ever visible
+      renderer.setClearColor(0x0a2830, 1);
     }
-    if (scene?.fog) {
-      scene.fog.color.setHex(0x041820);
-      scene.fog.density = 0.00001;
-    }
+    if (scene?.fog) scene.fog.color.setHex(0x0a2830);
     const w = atmosphere?.world;
     if (w?.causticGroup) w.causticGroup.visible = false;
     if (w?.shaftGroup) w.shaftGroup.visible = false;
     if (w?.causticPlane) w.causticPlane.visible = false;
-    // Clear column so Snell optics are the subject
     if (w?.fishGroup) w.fishGroup.visible = false;
-    if (w?.seabed) w.seabed.visible = false;
     if (w?.kelpGroup) w.kelpGroup.visible = false;
     if (w?.depthRingGroup) w.depthRingGroup.visible = false;
+    if (w?.waterGroup) w.waterGroup.visible = false;
+    // Hide seabed from main camera (opaque water covers FOV); cubemap still captures it
+    if (w?.seabed) w.seabed.visible = false;
     lookReady = false;
     return;
   }
@@ -509,6 +527,7 @@ function updateCamera(dt) {
     if (w?.seabed) w.seabed.visible = true;
     if (w?.kelpGroup) w.kelpGroup.visible = true;
     if (w?.depthRingGroup) w.depthRingGroup.visible = true;
+    if (w?.waterGroup) w.waterGroup.visible = true;
     lookReady = false;
     return;
   }
@@ -656,6 +675,23 @@ async function boot() {
   if (created.source) {
     console.info(`[character] diver source: ${created.source}`);
   }
+  // Keep diver / snow / FX out of the TIR cubemap
+  atmosphere?.envMap?.setHiddenDuringCapture([
+    atmosphere.world.surface,
+    atmosphere.world.surfaceHalo,
+    atmosphere.world.causticPlane,
+    atmosphere.world.snowNear,
+    atmosphere.world.snowFar,
+    atmosphere.world.causticGroup,
+    atmosphere.world.shaftGroup,
+    atmosphere.world.depthRingGroup,
+    diver,
+  ]);
+  atmosphere?.envMap?.setShownDuringCapture([
+    atmosphere.world.seabed,
+    atmosphere.world.kelpGroup,
+    atmosphere.world.waterGroup,
+  ]);
   if (!contextLost) startBtn.disabled = false;
 
   atmosphere?.update(1, diver.position);
@@ -723,9 +759,17 @@ window.__depth3d = {
   },
   /**
    * Visual QA framing for water-port shots.
-   * mode: "ots" | "lookup"; hideHud cleans chrome for media.
+   * mode: "ots" | "lookup"; lookTilt degrees off nadir (0/30/60);
+   * hideHud cleans chrome for media.
    */
-  setVisualQa({ depth, mode = "ots", yaw = 0.35, pitch = 0.55, hideHud = true } = {}) {
+  setVisualQa({
+    depth,
+    mode = "ots",
+    yaw = 0.35,
+    pitch = 0.55,
+    lookTilt = 0,
+    hideHud = true,
+  } = {}) {
     if (!diver) return;
     if (!state.playing) {
       state.playing = true;
@@ -739,6 +783,7 @@ window.__depth3d = {
       speedReadout?.classList.remove("hidden-until-play");
     }
     qaCameraMode = mode === "lookup" ? "lookup" : mode === "ots" ? "ots" : null;
+    qaLookTilt = Number(lookTilt) || 0;
     if (depth != null) {
       state.depth = depth;
       state.maxDepth = Math.max(state.maxDepth, depth);
@@ -753,6 +798,12 @@ window.__depth3d = {
     applyDiverOrientation();
     lookReady = false;
     atmosphere?.update(state.depth, diver.position);
+    // CubeCamera only for look-up (OTS stays on procedural TIR — keeps CI/rAF free)
+    if (qaCameraMode === "lookup") {
+      atmosphere?.refreshEnvMap?.(diver.position);
+    } else {
+      atmosphere?.setEnvMapEnabled?.(false);
+    }
     updateCamera(1 / 60);
     updateHud();
     if (hideHud) {
@@ -765,8 +816,23 @@ window.__depth3d = {
   },
   clearVisualQa() {
     qaCameraMode = null;
+    qaLookTilt = 0;
+    atmosphere?.setEnvMapEnabled?.(false);
     document.getElementById("hud")?.classList.remove("hidden");
     lookReady = false;
+  },
+  /** Atmosphere hook for e2e / QA (env map budgets, tier). */
+  getAtmosphereMeta() {
+    return {
+      quality: atmosphere?.qualityTier,
+      relativeCost: atmosphere?.relativeCost,
+      envMapSize: atmosphere?.envMap?.budgets?.size,
+      envMapIntervalSec: atmosphere?.envMap?.budgets?.intervalSec,
+      envReady: Boolean(
+        atmosphere?.world?.surfaceMaterial?.uniforms?.uEnvReady?.value ||
+          atmosphere?.world?.surface?.material?.uniforms?.uEnvReady?.value
+      ),
+    };
   },
   forceBlackout() {
     state.o2 = 0;

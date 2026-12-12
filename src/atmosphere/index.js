@@ -25,5 +25,9 @@ export {
   gerstnerSteepnessSum,
   WATER_IOR,
   FRESNEL_F0,
+  criticalCos,
+  fresnelWaterExact,
+  envMapBudgets,
 } from "./water-surface-math.js";
+export { createUnderwaterEnvMap } from "./underwater-envmap.js";
 export * from "./helpers.js";

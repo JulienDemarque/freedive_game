@@ -109,7 +109,7 @@ export function createWorld(opts) {
 
   const waterSurface = createWaterSurface({
     surfaceY,
-    size: 140,
+    size: 220,
     segments: budgets.surfaceSegments,
     waveCount: budgets.gerstnerWaves,
     glitter: budgets.glitter,
@@ -400,6 +400,7 @@ export function createWorld(opts) {
     causticTex: null,
     causticGroup,
     shaftGroup,
+    waterGroup,
     seabed,
     kelpGroup,
     fishGroup,

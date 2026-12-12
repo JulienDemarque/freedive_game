@@ -31,6 +31,9 @@ import {
   FRESNEL_F0,
   GERSTNER_WAVES,
   WATER_IOR,
+  criticalCos,
+  envMapBudgets,
+  fresnelWaterExact,
   gerstnerSteepnessSum,
 } from "../src/atmosphere/water-surface-math.js";
 import {
@@ -198,6 +201,19 @@ describe("phone-safe water surface (Gerstner / Snell constants)", () => {
   it("etendue boost n² ≈ 1.78 for underside sky disc", () => {
     expect(WATER_IOR * WATER_IOR).toBeCloseTo(1.777, 2);
   });
+
+  it("critical angle ≈ 48.6° (cos ≈ 0.6614) for water→air", () => {
+    expect(criticalCos()).toBeCloseTo(0.6614, 3);
+    const thetaDeg = (Math.acos(criticalCos()) * 180) / Math.PI;
+    expect(thetaDeg).toBeCloseTo(48.6, 0);
+  });
+
+  it("exact Fresnel is ~F0 at normal, 1 past critical (TIR)", () => {
+    expect(fresnelWaterExact(1)).toBeCloseTo(FRESNEL_F0, 2);
+    expect(fresnelWaterExact(criticalCos() + 0.05)).toBeLessThan(0.5);
+    expect(fresnelWaterExact(criticalCos() - 0.05)).toBe(1);
+    expect(fresnelWaterExact(0)).toBe(1);
+  });
 });
 
 describe("quality tier budgets (Ultra-Water-inspired phone profile)", () => {
@@ -227,6 +243,15 @@ describe("quality tier budgets (Ultra-Water-inspired phone profile)", () => {
   it("keeps low-tier Gerstner count within phone-safe 3–6", () => {
     expect(qualityBudgets("low").gerstnerWaves).toBeGreaterThanOrEqual(3);
     expect(qualityBudgets("low").gerstnerWaves).toBeLessThanOrEqual(6);
+  });
+
+  it("throttles underwater env cubemap on low vs high", () => {
+    const hi = envMapBudgets("high");
+    const lo = envMapBudgets("low");
+    expect(lo.size).toBeLessThan(hi.size);
+    expect(lo.intervalSec).toBeGreaterThan(hi.intervalSec);
+    expect(qualityBudgets("low").envMapSize).toBe(lo.size);
+    expect(qualityBudgets("high").envMapIntervalSec).toBe(hi.intervalSec);
   });
 });
 
