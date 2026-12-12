@@ -182,7 +182,7 @@ async function run() {
     shots.push({ id: "US-2D-08", file: await collect.shot("US-2D-08-retry") });
     console.log("US-2D-08 ok — retry");
 
-    // US-2D-09 — human streamline stations + sprite mesh (depth tint / soft rim in diver.js)
+    // US-2D-09 — human streamline stations + sprite mesh (soft monofin AA + navy depth veil)
     await page.evaluate((seed) => {
       window.__depth2d.setTitlePose({ seed, time: 2.5 });
     }, SEED);
