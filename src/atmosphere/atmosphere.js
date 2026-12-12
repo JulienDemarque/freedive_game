@@ -82,7 +82,8 @@ export function createAtmosphere(opts) {
   renderer.setClearColor(shallowFog.hex, 1);
   scene.fog = new THREE.FogExp2(shallowFog.hex, fogDensityAtDepth(0, turbidity));
 
-  const hemi = new THREE.HemisphereLight(0xc8fff6, 0x031018, 1.05);
+  // Ground lobe lifts monofin/rock undersides (avoid flat-black OTS fin)
+  const hemi = new THREE.HemisphereLight(0xc8fff6, 0x1a3840, 1.05);
   scene.add(hemi);
   // Cool sun — warmth only in caustic discs, not the key light
   const sun = new THREE.DirectionalLight(0xe8f8ff, 1.45);

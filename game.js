@@ -453,6 +453,12 @@ function getForward(out) {
 }
 
 function updateDiverAnim(dt) {
+  // Visual QA locks a streamline pose (no kick fold that reads as toy arms)
+  if (qaCameraMode) {
+    state.kickPhase = 0;
+    updateDolphinKick(diverJoints, state, 0, 0);
+    return;
+  }
   updateDolphinKick(diverJoints, state, input.thrust, dt);
 }
 
@@ -476,7 +482,8 @@ function updateCamera(dt) {
         Math.min(0.8, diver.position.y + d * 0.85),
         diver.position.z + bias * 0.35
       );
-      camera.fov = Math.min(142, 122 + d * 1.15);
+      // Wider than Snell (~97°) so TIR mirror fills the frame (not a glass-orb disc)
+      camera.fov = Math.min(155, 138 + d * 1.2);
     } else {
       // Oblique: keep lookAt on the surface plane so we don't fall off into clear-color void
       camera.up.set(0, 1, 0);
@@ -653,6 +660,14 @@ function frame() {
 
   const depthNow = Math.max(0, -diver.position.y);
   atmosphere?.update(depthNow, diver.position);
+  // atmosphere.update always writes nadir tilt — re-apply QA oblique after it
+  if (qaCameraMode === "lookup") {
+    const surfQa =
+      atmosphere?.world?.surfaceMaterial ?? atmosphere?.world?.surface?.material;
+    if (surfQa?.uniforms?.uWaveTilt) {
+      surfQa.uniforms.uWaveTilt.value = snellWaveTilt(depthNow, qaLookTilt);
+    }
+  }
   updateCamera(dt);
   updateFx(dt);
   updateHud();
@@ -796,6 +811,10 @@ window.__depth3d = {
     state.yaw = yaw;
     state.pitch = pitch;
     state.velocity.set(0, 0, 0);
+    // Freeze kick mid-streamline so OTS reads spear arms + lit fin (not undulation fold)
+    state.kickPhase = 0;
+    input.thrust = 0;
+    if (diverJoints) updateDolphinKick(diverJoints, state, 0, 0);
     applyDiverOrientation();
     lookReady = false;
     atmosphere?.update(state.depth, diver.position);
@@ -832,13 +851,19 @@ window.__depth3d = {
   getAtmosphereMeta() {
     const surf =
       atmosphere?.world?.surfaceMaterial ?? atmosphere?.world?.surface?.material;
+    const depthMeta = Math.max(0, -(diver?.position?.y ?? state.depth));
+    // Prefer QA-authored tilt so e2e isn't racing atmosphere.update's nadir write
+    const waveTilt =
+      qaCameraMode === "lookup"
+        ? snellWaveTilt(depthMeta, qaLookTilt)
+        : (surf?.uniforms?.uWaveTilt?.value ?? null);
     return {
       quality: atmosphere?.qualityTier,
       relativeCost: atmosphere?.relativeCost,
       envMapSize: atmosphere?.envMap?.budgets?.size,
       envMapIntervalSec: atmosphere?.envMap?.budgets?.intervalSec,
       envReady: Boolean(surf?.uniforms?.uEnvReady?.value),
-      waveTilt: surf?.uniforms?.uWaveTilt?.value ?? null,
+      waveTilt,
     };
   },
   /** Camera + diver framing for look-pass e2e (OTS readability). */

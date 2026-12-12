@@ -172,11 +172,11 @@ export function fogDensityAtDepth(depth, turbidity = 0) {
  */
 export function snellWaveTilt(depth, lookTiltDeg = 0) {
   const z = Math.max(0, depth);
-  const base = clamp(0.4 + z / 180, 0.4, 0.55);
+  const base = clamp(0.42 + z / 170, 0.42, 0.56);
   const tilt = Math.abs(lookTiltDeg);
   // Nadir still carries enough tilt for rim glitter; ≥28° → full base
   const oblique = smoothstep(6, 28, tilt);
-  return base * lerp(0.85, 1, oblique);
+  return base * lerp(0.78, 1, oblique);
 }
 
 export function snowNearOpacity(depth, turbidity = 0) {

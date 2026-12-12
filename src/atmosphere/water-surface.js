@@ -265,12 +265,14 @@ float surfaceRipple(vec3 Nup) {
 
 vec3 waveModulateSky(vec3 sky, vec3 Nup, vec3 Tdir) {
   float sunLean = clamp(dot(normalize(Nup), normalize(vec3(0.28, 0.9, 0.18))), 0.0, 1.0);
-  float shade = surfaceRipple(Nup) + 0.12 * sunLean;
-  vec3 cool = sky * vec3(0.9, 0.97, 1.08);
-  vec3 warm = sky * vec3(1.06, 1.02, 0.94);
-  sky = mix(cool, warm, sunLean * 0.5);
-  float ripple = 0.9 + 0.12 * vnoise(Tdir.xz * 2.8 + uTime * 0.14);
-  return softClampSky(sky * clamp(shade * ripple, 0.55, 1.2));
+  float shade = surfaceRipple(Nup) + 0.14 * sunLean;
+  vec3 cool = sky * vec3(0.88, 0.96, 1.1);
+  vec3 warm = sky * vec3(1.08, 1.02, 0.92);
+  sky = mix(cool, warm, sunLean * 0.55);
+  // Gentle living warp — same family as oblique look-ups
+  float ripple = 0.86 + 0.16 * vnoise(Tdir.xz * 3.2 + uTime * 0.18)
+               + 0.08 * vnoise(Tdir.xz * 7.0 - uTime * 0.22);
+  return softClampSky(sky * clamp(shade * ripple, 0.5, 1.25));
 }
 
 float undersideCaustic(vec2 xz, float t) {
@@ -283,54 +285,60 @@ float undersideCaustic(vec2 xz, float t) {
   return pow(caus * 0.125 + 0.5, 3.0);
 }
 
-// Lit TIR mirror of water column + seabed (never black void / glass-orb backdrop)
+// Lit TIR mirror of water column + seabed (wavy reflected scene, not flat green wash)
 vec3 snellBlanket(vec3 I, vec3 Nw, vec3 Nup) {
   vec3 R = reflect(I, Nw);
-  R = normalize(mix(R, vec3(R.x, -max(abs(R.y), 0.35), R.z), 0.45));
+  R = normalize(mix(R, vec3(R.x, -max(abs(R.y), 0.4), R.z), 0.55));
   float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
   // Dimmer than sky porthole; still clearly lit (never black / neon void)
-  vec3 fogShallow = vec3(0.07, 0.2, 0.24);
-  vec3 fogDeep = vec3(0.02, 0.07, 0.11);
+  vec3 fogShallow = vec3(0.05, 0.14, 0.18);
+  vec3 fogDeep = vec3(0.015, 0.05, 0.08);
   vec3 fog = mix(fogShallow, fogDeep, clamp(uDepth / 18.0, 0.0, 1.0));
-  fog = mix(fog, uUnderColor * 1.5, 0.45);
-  vec3 tir = fog * (0.75 + 0.4 * up);
+  // Less under-color wash — let bed / caustics read instead of flat green
+  fog = mix(fog, uUnderColor * 1.15, 0.28);
+  vec3 tir = fog * (0.65 + 0.45 * up);
 
   // Readable seabed / rock / algae mirror (the “ring” divers see outside Snell)
-  vec2 bedUv = R.xz * (0.85 + 0.03 * uDepth) + vGridXZ * 0.04;
+  vec2 bedUv = R.xz * (1.05 + 0.04 * uDepth) + vGridXZ * 0.06;
   float dunes = fbm2(bedUv * 0.35 - 1.5);
   float sand = fbm2(bedUv * 1.2 + 2.0);
   float ridges = fbm2(bedUv * 2.8 + 5.0);
-  float rocks = smoothstep(0.52, 0.78, fbm2(bedUv * 2.2 + 9.0));
-  float pebbles = smoothstep(0.62, 0.88, fbm2(bedUv * 5.5 - 3.0));
-  float flora = smoothstep(0.4, 0.72, fbm2(bedUv * 1.6 - uTime * 0.015));
+  float rocks = smoothstep(0.48, 0.74, fbm2(bedUv * 2.2 + 9.0));
+  float pebbles = smoothstep(0.58, 0.86, fbm2(bedUv * 5.5 - 3.0));
+  float flora = smoothstep(0.35, 0.7, fbm2(bedUv * 1.6 - uTime * 0.02));
   // Looking “down” the reflected ray → more bed; toward surface horizon → lighter water
-  float bedAmt = (1.0 - up) * 0.55 + 0.45;
-  vec3 sandCol = vec3(0.22, 0.36, 0.3);
-  vec3 rockCol = vec3(0.1, 0.18, 0.2);
-  vec3 floraCol = vec3(0.12, 0.3, 0.18);
-  vec3 bedCol = mix(sandCol, rockCol, rocks * 0.75);
-  bedCol = mix(bedCol, floraCol, flora * 0.55 * (1.0 - clamp(uDepth / 28.0, 0.0, 1.0)));
-  bedCol *= 0.65 + 0.5 * sand + 0.35 * ridges + 0.2 * pebbles;
-  tir = mix(tir, bedCol, clamp(bedAmt * 0.85, 0.0, 0.9));
-  float horizon = smoothstep(0.15, 0.7, up) * (0.35 + 0.65 * dunes);
-  tir += fog * horizon * 0.55;
-  tir += vec3(0.04, 0.1, 0.12) * (0.4 + 0.6 * uTurbidity);
+  float bedAmt = (1.0 - up) * 0.7 + 0.5;
+  vec3 sandCol = vec3(0.18, 0.3, 0.26);
+  vec3 rockCol = vec3(0.08, 0.14, 0.16);
+  vec3 floraCol = vec3(0.1, 0.26, 0.14);
+  vec3 bedCol = mix(sandCol, rockCol, rocks * 0.8);
+  bedCol = mix(bedCol, floraCol, flora * 0.6 * (1.0 - clamp(uDepth / 28.0, 0.0, 1.0)));
+  bedCol *= 0.55 + 0.55 * sand + 0.4 * ridges + 0.25 * pebbles;
+  tir = mix(tir, bedCol, clamp(bedAmt * 0.95, 0.0, 0.92));
+  float horizon = smoothstep(0.12, 0.65, up) * (0.3 + 0.7 * dunes);
+  tir += fog * horizon * 0.45;
+  tir += vec3(0.03, 0.08, 0.1) * (0.35 + 0.65 * uTurbidity);
 
   float rip = surfaceRipple(Nup);
-  // Stronger wavy mirror — same living surface as oblique look-ups
-  float ripAmt = mix(0.4, 0.28, clamp(Nup.y, 0.0, 1.0));
+  // Strong wavy mirror — same living surface as oblique look-ups
+  float ripAmt = mix(0.55, 0.4, clamp(Nup.y, 0.0, 1.0));
   tir *= mix(1.0 - ripAmt, 1.0 + ripAmt, clamp(rip, 0.0, 1.0));
-  // Fine + mid caustic shimmer on the TIR blanket
+  // Fine + mid caustic shimmer on the TIR blanket (beat flat green wash)
   float caus = undersideCaustic(vGridXZ * 0.35, uTime);
   float caus2 = undersideCaustic(vGridXZ * 0.9 + 3.1, uTime * 1.15);
-  tir += fog * caus * 0.35 * (0.45 + 0.55 * (1.0 - up));
-  tir += vec3(0.08, 0.16, 0.18) * caus2 * 0.2;
+  float caus3 = undersideCaustic(vGridXZ * 1.6 - 1.7, uTime * 0.8);
+  tir += fog * caus * 0.75 * (0.35 + 0.65 * (1.0 - up));
+  tir += vec3(0.12, 0.24, 0.26) * caus2 * 0.45;
+  tir += vec3(0.08, 0.18, 0.2) * caus3 * 0.32 * (0.45 + 0.55 * (1.0 - up));
+  // Darker troughs between caustics so the mirror reads as wavy, not milky
+  tir *= mix(0.72, 1.12, clamp(caus * 0.55 + caus2 * 0.45, 0.0, 1.0));
   // Wave-tilted luminance streaks (reflected swell)
-  float swell = 0.5 + 0.5 * sin(dot(vGridXZ, vec2(0.55, 0.72)) * 0.55 - uTime * 1.1);
-  tir *= 0.82 + 0.28 * swell * (0.4 + 0.6 * length(Nup.xz));
+  float swell = 0.5 + 0.5 * sin(dot(vGridXZ, vec2(0.55, 0.72)) * 0.6 - uTime * 1.15);
+  float swell2 = 0.5 + 0.5 * sin(dot(vGridXZ, vec2(-0.4, 0.85)) * 0.9 + uTime * 0.85);
+  tir *= 0.68 + 0.24 * swell * (0.45 + 0.55 * length(Nup.xz)) + 0.18 * swell2;
   float fall = exp(-uDepth * 0.025);
   tir *= mix(0.65, 1.0, fall);
-  return max(tir, fog * 0.55);
+  return max(tir, fog * 0.45);
 }
 
 // Soft-blurred cubemap sample (cheap; hides 16–64² face blockiness)
@@ -378,50 +386,55 @@ void main() {
   vec3 col;
 
   if (fromBelow) {
-    // Mostly-round Snell disc: flat cone + small polar rim wobble (~5–10% radius).
-    // Oblique views keep fuller Gerstner; nadir avoids jellyfish AND glass-orb.
+    // Mostly-round Snell disc with animated polar rim wobble (~8% radius).
+    // Oblique keeps fuller Gerstner; nadir must NOT read as a glass orb.
     vec3 Nflat = vec3(0.0, 1.0, 0.0);
     vec3 Nwave = waveFieldNormal();
     vec3 Nmesh = Nbase;
     if (Nmesh.y < 0.0) Nmesh = -Nmesh;
-    Nwave = normalize(mix(Nwave, Nmesh, 0.08));
+    Nwave = normalize(mix(Nwave, Nmesh, 0.12));
 
     float nadir = smoothstep(0.62, 0.95, max(I.y, 0.0));
-    float tilt = clamp(uWaveTilt, 0.18, 0.55) * mix(1.0, 0.42, nadir);
+    // Keep enough wave weight at nadir for living rim + sky warp
+    float tilt = clamp(uWaveTilt, 0.22, 0.58) * mix(1.0, 0.72, nadir);
 
     float cosiFlat = clamp(dot(normalize(I), Nflat), 0.0, 1.0);
-    // Polar edge ripple — animated, ~6–9% of critical radius (visible, not jellyfish)
+    // Polar edge ripple — visibly ~8–10% of radius, multi-frequency glitter edge
     float az = atan(I.x, I.z);
     float edgeRip =
-      0.06 * sin(az * 5.0 + uTime * 1.35) +
-      0.04 * sin(az * 9.0 - uTime * 1.9) +
-      0.022 * sin(az * 13.0 + uTime * 2.4 + vnoise(vGridXZ * 0.08 + uTime * 0.1) * 6.28);
-    edgeRip *= mix(0.7, 1.0, nadir);
-    float cosiBase = cosiFlat + edgeRip * 0.08;
+      0.07 * sin(az * 3.0 + uTime * 1.05) +
+      0.045 * sin(az * 6.0 - uTime * 1.55) +
+      0.032 * sin(az * 10.0 + uTime * 2.1) +
+      0.02 * sin(az * 16.0 - uTime * 2.7 + vnoise(vGridXZ * 0.1 + uTime * 0.12) * 6.28);
+    edgeRip *= mix(0.9, 1.2, nadir);
+    // Map polar ripple onto critical cosine so the disc radius visibly breathes (~9%)
+    float cosCritW = COS_CRIT * (1.0 - clamp(edgeRip, -0.16, 0.16) * 0.85);
+    float cosiBase = cosiFlat + edgeRip * 0.05;
 
-    float rimProx = 1.0 - smoothstep(COS_CRIT - 0.1, COS_CRIT + 0.04, cosiBase);
-    float waveW = tilt * mix(0.18, 1.0, rimProx);
+    float rimProx = 1.0 - smoothstep(cosCritW - 0.12, cosCritW + 0.05, cosiBase);
+    float waveW = tilt * mix(0.32, 1.0, rimProx);
     vec3 Nup = normalize(mix(Nflat, Nwave, waveW));
     vec3 Nw = -Nup;
 
     float cosiWave = clamp(dot(normalize(I), Nup), 0.0, 1.0);
-    // Nadir window membership: polar-rippled critical (~7% radius wobble)
-    float cosCritW = COS_CRIT * (1.0 - clamp(edgeRip, -0.15, 0.15) * 0.55);
-    float edgeW = mix(0.014, 0.01, uQuality);
-    float winFlat = smoothstep(cosCritW - edgeW, cosCritW + edgeW, cosiFlat);
-    float winWave = smoothstep(COS_CRIT - edgeW, COS_CRIT + edgeW, cosiWave);
-    float win = mix(winWave, winFlat, mix(0.25, 0.85, nadir));
+    // Sharper edge so polar wobble reads (soft edges wash into an orb)
+    float edgeW = mix(0.012, 0.008, uQuality);
+    // Window mask follows polar-rippled critical (not a perfect orb circle)
+    float winRipple = smoothstep(cosCritW - edgeW, cosCritW + edgeW, cosiFlat);
+    float winWave = smoothstep(COS_CRIT - edgeW * 1.15, COS_CRIT + edgeW, cosiWave);
+    // Nadir: rippled polar mask owns the silhouette
+    float win = mix(winWave, winRipple, mix(0.4, 0.78, nadir));
 
-    float cosi = mix(cosiWave, cosiBase, mix(0.35, 0.7, nadir));
+    float cosi = mix(cosiWave, cosiBase, mix(0.3, 0.55, nadir));
     float Fflat = fresnelWater(I, Nflat, IOR_W);
     float Fwave = fresnelWater(I, Nup, IOR_W);
-    float F = mix(Fwave, Fflat, mix(0.3, 0.55, nadir));
+    float F = mix(Fwave, Fflat, mix(0.25, 0.4, nadir));
     // Soften F outside the rippled window so the edge is the win mask, not a hard orb
     F = mix(1.0, F, win);
     float Ttrans = 1.0 - F;
 
-    // Gentle sky warp — enough for living water, not jellyfish
-    vec3 NwRefr = -normalize(mix(Nflat, Nwave, mix(0.45, 0.7, rimProx) * mix(1.0, 0.65, nadir)));
+    // Gentle sky warp — living water surface, same family as oblique look-ups
+    vec3 NwRefr = -normalize(mix(Nflat, Nwave, mix(0.55, 0.85, rimProx) * mix(1.0, 0.85, nadir)));
     vec3 Tr = refract(I, NwRefr, IOR_R);
     vec3 Tb = refract(I, NwRefr, IOR_B);
     vec3 Tdir = refract(I, NwRefr, IOR_W);
@@ -441,13 +454,13 @@ void main() {
       } else {
         sky = sampleSky(dirM);
       }
-      // Gentle sky distortion on nadir (same surface family as oblique look-ups)
-      sky = waveModulateSky(sky, mix(Nup, Nflat, nadir * 0.25), dirM);
+      // Gentle sky distortion (wave-warped, not static glass)
+      sky = waveModulateSky(sky, mix(Nup, Nflat, nadir * 0.12), dirM);
       // Snell packs horizon to the disc rim
       float snellT = clamp((cosi - cosCritW) / max(1.0 - cosCritW, 1e-3), 0.0, 1.0);
       float rimFade = 1.0 - snellT;
       vec3 horizonBand = mix(uSkyHorizon * 1.05, vec3(0.88, 0.92, 0.98), 0.55);
-      sky = mix(sky, horizonBand, rimFade * rimFade * 0.55);
+      sky = mix(sky, horizonBand, rimFade * rimFade * 0.45);
       float etendue = mix(1.05, N2, 0.28);
       float skyGain = max(uSkyLum, 0.55) * etendue * max(pow(max(Ttrans, 0.0), 0.85), 0.35);
       sky *= skyGain;
@@ -461,42 +474,46 @@ void main() {
     }
 
     // Window mask owns the silhouette; Fresnel softens inside
-    col = mix(tir, sky, win * (1.0 - F * 0.35));
+    col = mix(tir, sky, win * (1.0 - F * 0.28));
 
-    // Speckle the rippled rim — glitter flecks along the wobble, not an orb halo
-    float nearCrit = exp(-pow((cosiFlat - cosCritW) / 0.03, 2.0));
-    float rim = nearCrit * (0.5 + 0.5 * win) * (0.4 + 0.6 * rimProx);
-    float rimBreak = 0.35 + 0.65 * vnoise(vXZ * 22.0 + uTime * 2.4);
-    col += vec3(0.85, 0.95, 1.0) * rim * rimBreak * 0.14 * max(uSkyLum, 0.5);
+    // Broken glitter flecks along the rippled rim — avoid continuous glow-ring orb
+    float nearCrit = exp(-pow((cosiFlat - cosCritW) / 0.038, 2.0));
+    float rim = nearCrit * (0.35 + 0.65 * win) * (0.35 + 0.65 * rimProx);
+    float rimBreak = 0.2 + 0.8 * vnoise(vXZ * 28.0 + uTime * 2.8);
+    float rimBreak2 = 0.25 + 0.75 * vnoise(vXZ * 48.0 - uTime * 3.4);
+    float fleck = rimBreak * rimBreak2;
+    col += vec3(0.82, 0.94, 1.0) * rim * fleck * 0.11 * max(uSkyLum, 0.5);
     if (uChroma > 0.5) {
       vec3 warm = col * vec3(1.12, 0.96, 0.88);
       vec3 cool = col * vec3(0.9, 0.98, 1.1);
-      float side = clamp((cosi - COS_CRIT) / 0.04, -1.0, 1.0);
-      col = mix(col, mix(warm, cool, side * 0.5 + 0.5), rim * 0.35);
+      float side = clamp((cosi - cosCritW) / 0.05, -1.0, 1.0);
+      col = mix(col, mix(warm, cool, side * 0.5 + 0.5), rim * fleck * 0.4);
     }
 
     if (uGlitter > 0.5) {
       float g0 = vnoise(vXZ * 3.2 + vec2(uTime * 0.35, -uTime * 0.28));
       float g1 = vnoise(vXZ * 6.5 - vec2(uTime * 0.5, uTime * 0.2));
-      float g2 = vnoise(vXZ * 14.0 + uTime * 3.1);
-      float sheen = smoothstep(0.5, 0.85, g0) * smoothstep(0.35, 0.72, g1);
-      sheen = max(sheen, pow(smoothstep(0.72, 0.95, g2), 4.0));
-      float glitterGate = rim * (0.3 + 0.7 * pow(max(dot(Nup, normalize(vec3(0.28, 0.9, 0.18))), 0.0), 2.2));
-      col += vec3(0.98, 0.99, 1.0) * sheen * glitterGate * max(uSkyLum, 0.5) * 0.55;
+      float g2 = vnoise(vXZ * 16.0 + uTime * 3.4);
+      float sheen = smoothstep(0.55, 0.88, g0) * smoothstep(0.4, 0.75, g1);
+      sheen = max(sheen, pow(smoothstep(0.78, 0.97, g2), 5.0));
+      float glitterGate = rim * fleck * (0.35 + 0.65 * pow(max(dot(Nup, normalize(vec3(0.28, 0.9, 0.18))), 0.0), 2.0));
+      col += vec3(0.98, 0.99, 1.0) * sheen * glitterGate * max(uSkyLum, 0.5) * 0.7;
     }
 
     if (uUndersideCaus > 0.5) {
       float caus = undersideCaustic(vXZ, uTime);
-      float sunAlign = pow(max(dot(normalize(-I), normalize(vec3(0.28, 0.9, 0.18))), 0.0), 4.0);
-      // Caustic flecks on the mirror too (not only inside the disc)
-      float causGate = (0.35 + 0.65 * Ttrans) * uSkyLum * (0.3 + 0.7 * sunAlign)
-                     * (1.0 - smoothstep(16.0, 26.0, uDepth));
-      col += vec3(0.55, 0.82, 0.92) * caus * causGate * mix(0.05, 0.09, nadir);
+      float causM = undersideCaustic(vGridXZ * 0.55 + 2.3, uTime * 0.9);
+      float sunAlign = pow(max(dot(normalize(-I), normalize(vec3(0.28, 0.9, 0.18))), 0.0), 3.5);
+      // Stronger caustic flecks on the mirror (kill flat green wash)
+      float causGate = (0.45 + 0.55 * Ttrans) * uSkyLum * (0.35 + 0.65 * sunAlign)
+                     * (1.0 - smoothstep(18.0, 28.0, uDepth));
+      col += vec3(0.5, 0.78, 0.9) * caus * causGate * mix(0.08, 0.14, nadir);
+      col += vec3(0.12, 0.28, 0.3) * causM * (0.12 + 0.18 * (1.0 - win)) * mix(0.7, 1.0, nadir);
     }
 
     // Living surface luminance on disc + mirror (same family as oblique shots)
     float rip = surfaceRipple(Nup);
-    rip = mix(rip, mix(1.0, rip, 0.72), nadir);
+    rip = mix(rip, mix(1.0, rip, 0.88), nadir);
     col *= rip;
     col = softClampSky(col);
   } else {

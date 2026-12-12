@@ -213,15 +213,20 @@ function styleAsFreediver(body, headBone) {
   });
 
   if (headBone) {
-    const maskFrame = new THREE.MeshStandardMaterial({
-      color: 0x0c1216,
-      roughness: 0.28,
-      metalness: 0.45,
+    // Phong — Standard+metal without envMap crushes to pure black in OTS/down shots
+    const maskFrame = new THREE.MeshPhongMaterial({
+      color: 0x2a3840,
+      emissive: 0x1a2830,
+      emissiveIntensity: 0.45,
+      specular: 0x88a8b8,
+      shininess: 40,
     });
-    const lensMat = new THREE.MeshStandardMaterial({
+    const lensMat = new THREE.MeshPhongMaterial({
       color: 0x6ecfff,
-      roughness: 0.12,
-      metalness: 0.65,
+      emissive: 0x204050,
+      emissiveIntensity: 0.25,
+      specular: 0xc8e8ff,
+      shininess: 80,
       transparent: true,
       opacity: 0.55,
     });
@@ -261,19 +266,15 @@ function poseStreamlineArms(hipsBone, headBone, armL, armR, forearmL, forearmR, 
   if (along.lengthSq() < 1e-8) along.set(0, 1, 0);
   else along.normalize();
 
-  // Past crown along the swim axis — straight spear, not elbows-out "arms up".
-  const targetL = headPos.clone().addScaledVector(along, 1.35);
-  const targetR = targetL.clone();
-  const lateral = new THREE.Vector3().crossVectors(along, new THREE.Vector3(0, 0, 1));
-  if (lateral.lengthSq() < 1e-8) lateral.set(1, 0, 0);
-  else lateral.normalize();
-  targetL.addScaledVector(lateral, -0.018);
-  targetR.addScaledVector(lateral, 0.018);
+  // Single centerline spear past the crown — hands fused (no rabbit-ear / toy flare).
+  const spear = headPos.clone().addScaledVector(along, 1.65);
+  const targetL = spear.clone();
+  const targetR = spear.clone();
 
   // Strong dorsal pole — elbows hug the head line (no flared toy diamond).
   const pole = hipsBone.getWorldPosition(new THREE.Vector3()).addScaledVector(
     new THREE.Vector3(0, 0, 1).applyQuaternion(hipsBone.getWorldQuaternion(new THREE.Quaternion())),
-    0.65
+    0.95
   );
   reachFingertip(armL, forearmL, handL, targetL, pole, { maxBend: 0 });
   reachFingertip(armR, forearmR, handR, targetR, pole, { maxBend: 0 });
@@ -419,8 +420,10 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
   facingFix.updateMatrixWorld(true);
   const tipLWorld = (handL ?? armL).getWorldPosition(new THREE.Vector3());
   const tipRWorld = (handR ?? armR).getWorldPosition(new THREE.Vector3());
-  const fingertipAnchorL = tipLWorld.clone();
-  const fingertipAnchorR = tipRWorld.clone();
+  // Fuse L/R anchors on the swim-axis midpoint so OTS never reads rabbit-ear arms.
+  const tipMid = tipLWorld.clone().add(tipRWorld).multiplyScalar(0.5);
+  const fingertipAnchorL = tipMid.clone();
+  const fingertipAnchorR = tipMid.clone();
   swimPose.worldToLocal(fingertipAnchorL);
   swimPose.worldToLocal(fingertipAnchorR);
 
@@ -547,7 +550,11 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
     const dorsal = new THREE.Vector3(0, 0, 1).applyQuaternion(
       hipsBone.getWorldQuaternion(new THREE.Quaternion())
     );
-    pole.addScaledVector(dorsal, 0.65);
+    pole.addScaledVector(dorsal, 0.85);
+    // Stretch targets slightly past bind so elbows stay locked straight.
+    const along = targetL.clone().sub(hipsBone.getWorldPosition(new THREE.Vector3())).normalize();
+    targetL.addScaledVector(along, 0.12);
+    targetR.addScaledVector(along, 0.12);
     // Straight-arm streamline — fingertip lock without elbow flare.
     reachFingertip(armL, forearmL, handL, targetL, pole, { maxBend: 0 });
     reachFingertip(armR, forearmR, handR, targetR, pole, { maxBend: 0 });

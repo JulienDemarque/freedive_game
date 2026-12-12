@@ -328,21 +328,22 @@ export function makeMonofinPocketShell() {
 }
 
 export function createMonofinMaterials() {
-  // Phong: hemi fill + specular rim (Standard+metal crushed to black without envMap).
+  // Phong navy + fog-tint emissive + specular rim (never flat black under OTS).
+  // Standard+metal crushed to black without envMap — keep Phong.
   const finMat = new THREE.MeshPhongMaterial({
-    color: 0x4a7a90,
-    emissive: 0x2e5060,
-    emissiveIntensity: 0.58,
-    specular: 0xb8e8f8,
-    shininess: 52,
+    color: 0x3a6280,
+    emissive: 0x2a5068,
+    emissiveIntensity: 0.92,
+    specular: 0xd8f4ff,
+    shininess: 72,
     side: THREE.DoubleSide,
   });
   const bladeMat = new THREE.MeshPhongMaterial({
-    color: 0x3e6e88,
+    color: 0x355e7a,
     emissive: 0x284858,
-    emissiveIntensity: 0.52,
-    specular: 0xa8d8f0,
-    shininess: 58,
+    emissiveIntensity: 0.88,
+    specular: 0xc8ecf8,
+    shininess: 78,
     side: THREE.DoubleSide,
     vertexColors: true,
   });
@@ -446,12 +447,13 @@ export function createMonofinAssembly() {
   const monofin = new THREE.Group();
   monofin.name = "Monofin";
 
-  // Rubber pocket: lit navy with soft specular (OTS foreground)
+  // Rubber pocket: lit navy with soft specular (OTS foreground — never black blob)
   const bootMat = finMat.clone();
-  bootMat.color.set(0x3e6878);
-  bootMat.emissive.set(0x284850);
-  bootMat.emissiveIntensity = 0.55;
-  bootMat.shininess = 36;
+  bootMat.color.set(0x3a6078);
+  bootMat.emissive.set(0x2a4858);
+  bootMat.emissiveIntensity = 0.9;
+  bootMat.specular.set(0xc0e8f0);
+  bootMat.shininess = 48;
   monofin.add(makeRubberPocketBoot(bootMat));
 
   // Path-morph blade (thin proximal — boot carries rubber volume).
