@@ -11,12 +11,14 @@ import {
   exposureAtDepth,
   fogColorAtDepth,
   fogDensityAtDepth,
+  hemiColorAtDepth,
   lightFloor,
   midCausticFade,
   midGlowScale,
   midShaftFade,
   shaftFade,
   shaftTintAtDepth,
+  snellWaveTilt,
   snellWindowOpacity,
   snowFarOpacity,
   snowFarSize,
@@ -97,6 +99,10 @@ export function createAtmosphere(opts) {
   const abyssGlow = new THREE.PointLight(0x1a3a68, 0.28, 90, 2);
   abyssGlow.position.set(0, -80, 2);
   scene.add(abyssGlow);
+  // Local fill so nearby rocks keep facet colour instead of crushing to black
+  const rockFill = new THREE.PointLight(0x6ab8c8, 0.55, 28, 1.6);
+  rockFill.position.set(0, -6, 4);
+  scene.add(rockFill);
 
   renderer.toneMappingExposure = exposureAtDepth(0);
   // Ultra-Water mobile idea: lower resolution on low tier; hard-cap DPR
@@ -140,14 +146,20 @@ export function createAtmosphere(opts) {
     scene.fog.density = fogDensityAtDepth(depth, turbidity);
 
     const { mulB } = spectralMul(depth, turbidity);
-    hemi.intensity = lightFloor(THREE.MathUtils.lerp(1.12, 0.18, t) * (0.85 + 0.15 * mulB), 0.22);
-    hemi.color.setHex(depth < 16 ? 0xc8fff6 : depth < 36 ? 0x6ab0c8 : 0x3a6890);
-    sun.intensity = sunIntensityAtDepth(depth, turbidity);
-    // Kill warm sun past ~10 m
-    sun.color.setHex(depth < 10 ? 0xf2fbff : 0xc8e8ff);
+    // Keep mid-column fill strong enough that seabed rocks keep shape (not black blobs)
+    hemi.intensity = lightFloor(THREE.MathUtils.lerp(1.2, 0.32, t) * (0.85 + 0.15 * mulB), 0.34);
+    hemi.color.setHex(hemiColorAtDepth(depth).hex);
+    sun.intensity = Math.max(sunIntensityAtDepth(depth, turbidity), 0.22);
+    // Cool sun grade — continuous, no warm/cold pop at 10 m
+    const sunWarm = 1 - THREE.MathUtils.smoothstep(6, 14, depth);
+    sun.color.setRGB(
+      THREE.MathUtils.lerp(0xc8 / 255, 0xf2 / 255, sunWarm),
+      THREE.MathUtils.lerp(0xe8 / 255, 0xfb / 255, sunWarm),
+      1
+    );
     // Dim blue fill — secondary to sun collapse (do not outshine mid)
-    deepFill.intensity = lightFloor(THREE.MathUtils.lerp(0.1, 0.32, t), 0.16);
-    renderer.toneMappingExposure = lightFloor(exposureAtDepth(depth), 0.5);
+    deepFill.intensity = lightFloor(THREE.MathUtils.lerp(0.18, 0.42, t), 0.22);
+    renderer.toneMappingExposure = lightFloor(exposureAtDepth(depth), 0.55);
 
     const px = diverPos?.x ?? 0;
     const pz = diverPos?.z ?? 0;
@@ -162,6 +174,8 @@ export function createAtmosphere(opts) {
     // Follow the diver into the abyss so 100–130 m stays readable.
     const abyssY = -Math.min(120, Math.max(48, depth * 0.85 + 10));
     abyssGlow.position.set(px * 0.2, abyssY, pz * 0.2 + 2);
+    rockFill.intensity = lightFloor(THREE.MathUtils.lerp(0.7, 0.28, t), 0.28);
+    rockFill.position.set(px * 0.15, -Math.min(depth + 4, 40), pz * 0.15 + 3);
 
     // Surface shader: Snell sky luminance + opacity from optics helpers
     const snellOp = snellWindowOpacity(depth, turbidity);
@@ -175,9 +189,9 @@ export function createAtmosphere(opts) {
       surfMat.uniforms.uTurbidity.value = turbidity;
       surfMat.uniforms.uDepth.value = depth;
       surfMat.uniforms.uOpacity.value = THREE.MathUtils.clamp(snellOp + 0.2 * (1 - Math.min(1, depth / 18)), 0.04, 0.9);
-      // Analytic wave tilt — enough rim wobble without faceted crystal look
+      // Damped for nadir look-ups; oblique QA / play look-ups keep more ripple via shader
       if (surfMat.uniforms.uWaveTilt) {
-        surfMat.uniforms.uWaveTilt.value = THREE.MathUtils.clamp(0.55 + depth / 140, 0.55, 0.72);
+        surfMat.uniforms.uWaveTilt.value = snellWaveTilt(depth, 0);
       }
       if (surfMat.uniforms.uEnvMix) {
         // Cube adds rock/kelp silhouette; procedural carries most of the mirror read
@@ -384,7 +398,7 @@ export function createAtmosphere(opts) {
     quality: budgets,
     qualityTier: tier,
     relativeCost: qualityRelativeCost(tier),
-    lights: { hemi, sun, deepFill, shaftLight, midGlow, abyssGlow },
+    lights: { hemi, sun, deepFill, shaftLight, midGlow, abyssGlow, rockFill },
   };
 }
 

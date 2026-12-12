@@ -171,7 +171,7 @@ vec3 waveFieldNormal() {
     gerstnerNormalAccum(xz, t, normalize(vec2(-0.65, 0.76)), 0.035, 0.28, 1.85, 2.40, nAccum);
     gerstnerNormalAccum(xz, t, normalize(vec2(0.4, 0.92)), 0.025, 0.25, 2.35, 2.85, nAccum);
   }
-  // Soft capillary on top (fine glitter / rim wobble)
+  // Soft capillary — kept mild so Snell rim glitters without blobbing the disc
   float e = 0.18;
   vec2 p = xz * 0.9 + vec2(t * 0.18, -t * 0.14);
   float n0 = vnoise(p);
@@ -179,9 +179,9 @@ vec3 waveFieldNormal() {
   float nz = vnoise(p + vec2(0.0, e)) - n0;
   vec2 p2 = xz * 1.8 + vec2(-t * 0.22, t * 0.16);
   float n1 = vnoise(p2);
-  nx += 0.4 * (vnoise(p2 + vec2(e, 0.0)) - n1);
-  nz += 0.4 * (vnoise(p2 + vec2(0.0, e)) - n1);
-  nAccum += vec3(nx, 0.0, nz) * mix(0.06, 0.12, uQuality);
+  nx += 0.35 * (vnoise(p2 + vec2(e, 0.0)) - n1);
+  nz += 0.35 * (vnoise(p2 + vec2(0.0, e)) - n1);
+  nAccum += vec3(nx, 0.0, nz) * mix(0.03, 0.06, uQuality);
   return normalize(nAccum);
 }
 
@@ -306,22 +306,23 @@ vec3 snellBlanket(vec3 I, vec3 Nw, vec3 Nup) {
   // Looking “down” the reflected ray → more bed; toward surface horizon → lighter water
   float bedAmt = (1.0 - up) * 0.55 + 0.45;
   vec3 sandCol = vec3(0.22, 0.36, 0.3);
-  vec3 rockCol = vec3(0.04, 0.08, 0.1);
-  vec3 floraCol = vec3(0.1, 0.28, 0.16);
-  vec3 bedCol = mix(sandCol, rockCol, rocks * 0.9);
-  bedCol = mix(bedCol, floraCol, flora * 0.65 * (1.0 - clamp(uDepth / 28.0, 0.0, 1.0)));
-  bedCol *= 0.55 + 0.7 * sand + 0.45 * ridges + 0.25 * pebbles;
-  tir = mix(tir, bedCol, clamp(bedAmt * 0.95, 0.0, 0.95));
+  vec3 rockCol = vec3(0.1, 0.18, 0.2);
+  vec3 floraCol = vec3(0.12, 0.3, 0.18);
+  vec3 bedCol = mix(sandCol, rockCol, rocks * 0.75);
+  bedCol = mix(bedCol, floraCol, flora * 0.55 * (1.0 - clamp(uDepth / 28.0, 0.0, 1.0)));
+  bedCol *= 0.65 + 0.5 * sand + 0.35 * ridges + 0.2 * pebbles;
+  tir = mix(tir, bedCol, clamp(bedAmt * 0.85, 0.0, 0.9));
   float horizon = smoothstep(0.15, 0.7, up) * (0.35 + 0.65 * dunes);
   tir += fog * horizon * 0.55;
   tir += vec3(0.04, 0.1, 0.12) * (0.4 + 0.6 * uTurbidity);
 
   float rip = surfaceRipple(Nup);
-  // Stronger wave modulation so the mirror reads as a surface, not fog volume
-  tir *= mix(0.7, 1.25, clamp(rip, 0.0, 1.0));
+  // Mild mirror ripple — strong swell reads as jellyfish tentacles around the disc
+  float ripAmt = mix(0.28, 0.12, clamp(Nup.y, 0.0, 1.0));
+  tir *= mix(1.0 - ripAmt, 1.0 + ripAmt, clamp(rip, 0.0, 1.0));
   float fall = exp(-uDepth * 0.025);
   tir *= mix(0.6, 1.0, fall);
-  return max(tir, fog * 0.5);
+  return max(tir, fog * 0.55);
 }
 
 // Soft-blurred cubemap sample (cheap; hides 16–64² face blockiness)
@@ -355,9 +356,10 @@ vec3 sampleTir(vec3 I, vec3 Nw, vec3 Nup) {
   env = mix(uUnderColor * 1.6, env, smoothstep(0.02, 0.18, luma));
   float vis = exp(-uDepth * 0.038) * (0.5 + 0.5 * uEnvMix);
   env = mix(uUnderColor * 1.5, env, clamp(vis, 0.25, 0.9));
-  env *= surfaceRipple(Nup);
+  float envRip = mix(1.0, surfaceRipple(Nup), 0.35);
+  env *= envRip;
   // Cube adds structure; procedural seabed dominates so low-res faces never block
-  float mixW = clamp(uEnvMix * mix(0.4, 0.62, uQuality), 0.0, 0.7);
+  float mixW = clamp(uEnvMix * mix(0.35, 0.55, uQuality), 0.0, 0.62);
   return mix(procedural, env, mixW);
 }
 
@@ -368,25 +370,37 @@ void main() {
   vec3 col;
 
   if (fromBelow) {
-    // Physically based Snell: analytic wave normals (not mesh facets → no crystal orb)
+    // Round Snell disc from a flat reference; wave normals only ripple the rim.
+    vec3 Nflat = vec3(0.0, 1.0, 0.0);
     vec3 Nwave = waveFieldNormal();
-    // Tiny mesh contribution for displacement continuity
     vec3 Nmesh = Nbase;
     if (Nmesh.y < 0.0) Nmesh = -Nmesh;
-    vec3 Nup = normalize(mix(Nwave, Nmesh, 0.12));
-    float tilt = clamp(uWaveTilt, 0.45, 0.85);
-    Nup = normalize(mix(vec3(0.0, 1.0, 0.0), Nup, tilt));
-    vec3 Nw = -Nup; // interface normal facing into water (incident side)
+    Nwave = normalize(mix(Nwave, Nmesh, 0.06));
 
-    // Incidence cosine vs upward normal (looking up ⇒ ~1); refract uses wave Nw
-    float cosi = clamp(dot(normalize(I), Nup), 0.0, 1.0);
-    float F = fresnelWater(I, Nup, IOR_W); // 1.0 past critical (~48.6°)
+    // Looking nearly straight up → keep the disc round; oblique keeps more wobble.
+    float nadir = smoothstep(0.65, 0.94, max(I.y, 0.0));
+    float tilt = clamp(uWaveTilt, 0.1, 0.48) * mix(1.0, 0.1, nadir);
+
+    // Flat membership for the cone; wave only kisses the critical rim
+    float cosiFlat = clamp(dot(normalize(I), Nflat), 0.0, 1.0);
+    float rimProx = 1.0 - smoothstep(COS_CRIT - 0.07, COS_CRIT + 0.03, cosiFlat);
+    float waveW = tilt * mix(0.05, 1.0, rimProx) * mix(1.0, 0.55, nadir);
+    vec3 Nup = normalize(mix(Nflat, Nwave, waveW));
+    vec3 Nw = -Nup;
+
+    // Nadir: almost pure flat Fresnel/cone (round disc); oblique keeps waved edge
+    float cosiWave = clamp(dot(normalize(I), Nup), 0.0, 1.0);
+    float cosi = mix(cosiWave, cosiFlat, mix(0.55, 0.94, nadir));
+    float Fflat = fresnelWater(I, Nflat, IOR_W);
+    float Fwave = fresnelWater(I, Nup, IOR_W);
+    float F = mix(Fwave, Fflat, mix(0.55, 0.94, nadir));
     float Ttrans = 1.0 - F;
 
-    // Snell's law water→air (eta = n_w / n_a). Zero length ⇒ TIR.
-    vec3 Tr = refract(I, Nw, IOR_R);
-    vec3 Tb = refract(I, Nw, IOR_B);
-    vec3 Tdir = refract(I, Nw, IOR_W);
+    // Refract with flat-biased Nw so sky doesn't jelly-wobble
+    vec3 NwRefr = -normalize(mix(Nflat, Nwave, waveW * mix(0.9, 0.35, nadir)));
+    vec3 Tr = refract(I, NwRefr, IOR_R);
+    vec3 Tb = refract(I, NwRefr, IOR_B);
+    vec3 Tdir = refract(I, NwRefr, IOR_W);
     bool transmit = length(Tdir) > 1e-4;
 
     vec3 tir = sampleTir(I, Nw, Nup);
@@ -403,7 +417,7 @@ void main() {
       } else {
         sky = sampleSky(dirM);
       }
-      sky = waveModulateSky(sky, Nup, dirM);
+      sky = waveModulateSky(sky, mix(Nup, Nflat, nadir * 0.85), dirM);
       // Snell packs horizon to the disc rim
       float snellT = clamp((cosi - COS_CRIT) / max(1.0 - COS_CRIT, 1e-3), 0.0, 1.0);
       float rimProx = 1.0 - snellT;
@@ -452,8 +466,10 @@ void main() {
       col += vec3(0.55, 0.82, 0.92) * caus * causGate * 0.04;
     }
 
-    // Wave luminance continuous across disc + mirror
-    col *= surfaceRipple(Nup);
+    // Soft luminance only — damp swell on nadir so the disc doesn't band/jelly
+    float rip = surfaceRipple(Nup);
+    rip = mix(rip, mix(1.0, rip, 0.35), nadir);
+    col *= rip;
     col = softClampSky(col);
   } else {
     vec3 V = normalize(cameraPosition - vWorldPos);
@@ -519,7 +535,7 @@ export function createWaterSurface(opts = {}) {
       uCloudOctaves: { value: cloudOctaves },
       uUndersideCaus: { value: undersideCaustics ? 1 : 0 },
       uQuality: { value: quality },
-      uWaveTilt: { value: 0.85 },
+      uWaveTilt: { value: 0.34 },
       uEnvMap: { value: envMap || placeholder },
       uEnvMix: { value: envMix },
       uEnvReady: { value: envMap ? 1 : 0 },

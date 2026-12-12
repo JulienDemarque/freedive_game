@@ -45,9 +45,27 @@ export function createMonofinDiver() {
   swimPose.position.z = -0.35;
   root.add(swimPose);
 
-  const skin = new THREE.MeshStandardMaterial({ color: 0xc48a6a, roughness: 0.68, metalness: 0.05 });
-  const suit = new THREE.MeshStandardMaterial({ color: 0x143642, roughness: 0.52, metalness: 0.12 });
-  const accent = new THREE.MeshStandardMaterial({ color: 0x2ec4b6, roughness: 0.4, metalness: 0.22 });
+  const skin = new THREE.MeshStandardMaterial({
+    color: 0xd09a78,
+    emissive: 0x281810,
+    emissiveIntensity: 0.08,
+    roughness: 0.62,
+    metalness: 0.05,
+  });
+  const suit = new THREE.MeshStandardMaterial({
+    color: 0x2a7080,
+    emissive: 0x0a2830,
+    emissiveIntensity: 0.14,
+    roughness: 0.48,
+    metalness: 0.12,
+  });
+  const accent = new THREE.MeshStandardMaterial({
+    color: 0x3ed4c6,
+    emissive: 0x0a3028,
+    emissiveIntensity: 0.1,
+    roughness: 0.38,
+    metalness: 0.22,
+  });
   const maskFrame = new THREE.MeshStandardMaterial({ color: 0x0c1216, roughness: 0.28, metalness: 0.45 });
   const lensMat = new THREE.MeshStandardMaterial({
     color: 0x6ecfff,
@@ -184,6 +202,7 @@ export function createMonofinDiver() {
   legs.add(monofin);
 
   root.position.set(0, -1.2, 0);
+  root.scale.setScalar(1.28);
 
   // Shoulder orbit bases — kick writer shifts +Y toward the fingertip anchor.
   const shoulderBaseL = leftArm.position.clone();

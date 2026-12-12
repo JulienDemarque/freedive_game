@@ -330,15 +330,19 @@ export function makeMonofinPocketShell() {
 export function createMonofinMaterials() {
   // Contrast vs wetsuit so side/OTS read "person + real fin", not one clay mass.
   const finMat = new THREE.MeshStandardMaterial({
-    color: 0x0a1820,
-    roughness: 0.38,
-    metalness: 0.28,
+    color: 0x142830,
+    emissive: 0x061018,
+    emissiveIntensity: 0.12,
+    roughness: 0.36,
+    metalness: 0.3,
     side: THREE.DoubleSide,
   });
   const bladeMat = new THREE.MeshStandardMaterial({
-    color: 0x08141c,
-    roughness: 0.4,
-    metalness: 0.35,
+    color: 0x122430,
+    emissive: 0x050e14,
+    emissiveIntensity: 0.1,
+    roughness: 0.38,
+    metalness: 0.36,
     side: THREE.DoubleSide,
     vertexColors: true,
   });

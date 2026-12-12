@@ -186,13 +186,17 @@ function indexNames(root) {
  */
 function styleAsFreediver(body, headBone) {
   const suit = new THREE.MeshStandardMaterial({
-    color: 0x3a8a96,
-    roughness: 0.55,
-    metalness: 0.08,
+    color: 0x5ec4c8,
+    emissive: 0x143840,
+    emissiveIntensity: 0.22,
+    roughness: 0.42,
+    metalness: 0.12,
   });
   const skin = new THREE.MeshStandardMaterial({
-    color: 0xc48a6a,
-    roughness: 0.68,
+    color: 0xd09a78,
+    emissive: 0x281810,
+    emissiveIntensity: 0.08,
+    roughness: 0.62,
     metalness: 0.05,
   });
 
@@ -316,7 +320,8 @@ export async function createHumanMonofinDiver(url = HUMAN_GLB_URL) {
 
   const model = gltf.scene;
   model.name = "AnatomicalHuman";
-  model.scale.setScalar(1.0);
+  // Larger so OTS phone framing keeps a readable monofin silhouette
+  model.scale.setScalar(1.32);
   facingFix.add(model);
 
   const byName = indexNames(model);
