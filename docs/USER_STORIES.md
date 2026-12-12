@@ -22,6 +22,7 @@ When you add a new user story or change user-facing behavior, update this list *
 | US-3D-12 | Title screen diver profile (Beginner / Intermediate / Pro) is selectable and persists | `tests/e2e/3d-user-stories.mjs` |
 | US-3D-13 | Looking up shows Snell's window (sky disc + lit TIR mirror via env map) | `tests/e2e/3d-user-stories.mjs` |
 | US-3D-14 | Jellyfish / marine snow drift with the shared analytic water flow field | `tests/e2e/3d-user-stories.mjs` |
+| US-3D-15 | OTS frames a readable monofin diver; nadir Snell tilt stays damped vs oblique | `tests/e2e/3d-user-stories.mjs` |
 
 ## 2D game (`/2d` — `tests/e2e/2d-user-stories.mjs`)
 

@@ -549,6 +549,71 @@ async function run() {
       `US-3D-14 ok — flow |v|=${Math.hypot(flow.vx, flow.vy, flow.vz).toFixed(3)} jellies=${j0.length}`
     );
 
+    // US-3D-15 — OTS diver readability + nadir Snell tilt damp vs oblique
+    await page.evaluate(() => {
+      window.__depth3d.setVisualQa({
+        depth: 8,
+        mode: "ots",
+        yaw: 0.4,
+        pitch: 0.35,
+        hideHud: true,
+      });
+    });
+    await page.waitForTimeout(400);
+    const otsFrame = await page.evaluate(() => {
+      const f = window.__depth3d.getFramingMeta?.() || {};
+      return { camDist: f.camDist, fov: f.fov, mode: f.mode };
+    });
+    if (otsFrame.mode !== "ots") {
+      throw new Error(`US-3D-15: expected ots mode, got ${otsFrame.mode}`);
+    }
+    if (!(otsFrame.camDist > 1.2 && otsFrame.camDist < 3.6)) {
+      throw new Error(`US-3D-15: OTS cam too far/near (${otsFrame.camDist})`);
+    }
+    if (!(otsFrame.fov > 36 && otsFrame.fov < 52)) {
+      throw new Error(`US-3D-15: unexpected OTS fov (${otsFrame.fov})`);
+    }
+    await page.evaluate(() => {
+      window.__depth3d.setVisualQa({
+        depth: 5,
+        mode: "lookup",
+        lookTilt: 0,
+        yaw: 0.04,
+        pitch: 0.02,
+        hideHud: true,
+      });
+    });
+    await page.waitForTimeout(200);
+    const nadirTilt = await page.evaluate(
+      () => window.__depth3d.getAtmosphereMeta?.()?.waveTilt
+    );
+    await page.evaluate(() => {
+      window.__depth3d.setVisualQa({
+        depth: 5,
+        mode: "lookup",
+        lookTilt: 30,
+        yaw: 0.04,
+        pitch: 0.02,
+        hideHud: true,
+      });
+    });
+    await page.waitForTimeout(200);
+    const obliqueTilt = await page.evaluate(
+      () => window.__depth3d.getAtmosphereMeta?.()?.waveTilt
+    );
+    if (!(typeof nadirTilt === "number" && typeof obliqueTilt === "number")) {
+      throw new Error(`US-3D-15: missing waveTilt nadir=${nadirTilt} oblique=${obliqueTilt}`);
+    }
+    if (!(nadirTilt < obliqueTilt * 0.95)) {
+      throw new Error(
+        `US-3D-15: nadir waveTilt should be damped vs oblique (${nadirTilt} vs ${obliqueTilt})`
+      );
+    }
+    shots.push({ id: "US-3D-15", file: await collect.shot("US-3D-15-ots-readable") });
+    console.log(
+      `US-3D-15 ok — camDist=${otsFrame.camDist.toFixed(2)} fov=${otsFrame.fov.toFixed(1)} tilt ${nadirTilt.toFixed(3)}<${obliqueTilt.toFixed(3)}`
+    );
+
     collect.assertClean();
     writeManifest(SHOT_DIR, shots);
     console.log("3d-user-stories ok");

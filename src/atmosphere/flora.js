@@ -126,11 +126,11 @@ function makeFloraMaterials() {
         flatShading: true,
       }),
     ],
-    // Rocky holdfast — darker than blades so pads don't glow teal
-    holdfast: new THREE.MeshStandardMaterial({
-      color: 0x1a4040,
-      roughness: 0.94,
-      metalness: 0.02,
+    // Rocky holdfast — lit teal-grey so pads aren't black blobs under fog
+    holdfast: new THREE.MeshLambertMaterial({
+      color: 0x3a6870,
+      emissive: 0x183840,
+      emissiveIntensity: 0.45,
       flatShading: true,
     }),
   };

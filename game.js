@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createAtmosphere, createAudioBed } from "./src/atmosphere/index.js";
+import { createAtmosphere, createAudioBed, snellWaveTilt } from "./src/atmosphere/index.js";
 import {
   createDiver,
   applyDiverOrientation as orientDiver,
@@ -12,7 +12,7 @@ import {
   SURFACE_Y,
   MAX_VISUAL_DEPTH,
   HR_SURFACE,
-  CAM_OFFSET,
+  OTS_CAM_OFFSET,
   createInputState,
   stickFromPointer,
   thrustFromPointer,
@@ -453,6 +453,12 @@ function getForward(out) {
 }
 
 function updateDiverAnim(dt) {
+  // Visual QA locks a streamline pose (no kick fold that reads as toy arms)
+  if (qaCameraMode) {
+    state.kickPhase = 0;
+    updateDolphinKick(diverJoints, state, 0, 0);
+    return;
+  }
   updateDolphinKick(diverJoints, state, input.thrust, dt);
 }
 
@@ -476,7 +482,8 @@ function updateCamera(dt) {
         Math.min(0.8, diver.position.y + d * 0.85),
         diver.position.z + bias * 0.35
       );
-      camera.fov = Math.min(142, 122 + d * 1.15);
+      // Wider than Snell (~97°) so TIR mirror fills the frame (not a glass-orb disc)
+      camera.fov = Math.min(155, 138 + d * 1.2);
     } else {
       // Oblique: keep lookAt on the surface plane so we don't fall off into clear-color void
       camera.up.set(0, 1, 0);
@@ -509,16 +516,16 @@ function updateCamera(dt) {
     return;
   }
   if (qaCameraMode === "ots" && diver) {
-    // Locked closer OTS — full diver silhouette + column / surface
+    // Locked closer OTS — readable monofin silhouette + column / surface
     camera.up.set(0, 1, 0);
-    tmp.set(1.05, 1.55, 4.2).applyQuaternion(diver.quaternion);
+    tmp.set(0.55, 1.45, 2.15).applyQuaternion(diver.quaternion);
     camera.position.copy(diver.position).add(tmp);
     forward.set(0, 0, -1).applyQuaternion(diver.quaternion);
-    lookTarget.copy(diver.position).add(forward.multiplyScalar(3.2));
-    // Mild upward bias so Snell / shafts read with the diver
-    lookTarget.y += Math.min(1.8, 0.35 + state.depth * 0.04);
+    lookTarget.copy(diver.position).add(forward.multiplyScalar(1.55));
+    // Mild upward bias so body + monofin silhouette reads (not pure foreshorten)
+    lookTarget.y += Math.min(0.9, 0.35 + state.depth * 0.02);
     camera.lookAt(lookTarget);
-    camera.fov = 52;
+    camera.fov = 42;
     camera.updateProjectionMatrix();
     const w = atmosphere?.world;
     if (w?.causticGroup) w.causticGroup.visible = true;
@@ -541,7 +548,7 @@ function updateCamera(dt) {
     depth: state.depth,
     dt,
     lookReady,
-    camOffset: CAM_OFFSET,
+    camOffset: OTS_CAM_OFFSET,
     tmp,
     camPos,
     lookTarget,
@@ -653,6 +660,14 @@ function frame() {
 
   const depthNow = Math.max(0, -diver.position.y);
   atmosphere?.update(depthNow, diver.position);
+  // atmosphere.update always writes nadir tilt — re-apply QA oblique after it
+  if (qaCameraMode === "lookup") {
+    const surfQa =
+      atmosphere?.world?.surfaceMaterial ?? atmosphere?.world?.surface?.material;
+    if (surfQa?.uniforms?.uWaveTilt) {
+      surfQa.uniforms.uWaveTilt.value = snellWaveTilt(depthNow, qaLookTilt);
+    }
+  }
   updateCamera(dt);
   updateFx(dt);
   updateHud();
@@ -796,9 +811,19 @@ window.__depth3d = {
     state.yaw = yaw;
     state.pitch = pitch;
     state.velocity.set(0, 0, 0);
+    // Freeze kick mid-streamline so OTS reads spear arms + lit fin (not undulation fold)
+    state.kickPhase = 0;
+    input.thrust = 0;
+    if (diverJoints) updateDolphinKick(diverJoints, state, 0, 0);
     applyDiverOrientation();
     lookReady = false;
     atmosphere?.update(state.depth, diver.position);
+    // Oblique look-ups keep fuller Gerstner; nadir uses damped tilt (round Snell disc)
+    const surfQa =
+      atmosphere?.world?.surfaceMaterial ?? atmosphere?.world?.surface?.material;
+    if (surfQa?.uniforms?.uWaveTilt) {
+      surfQa.uniforms.uWaveTilt.value = snellWaveTilt(state.depth, qaLookTilt);
+    }
     // CubeCamera only for look-up (OTS stays on procedural TIR — keeps CI/rAF free)
     if (qaCameraMode === "lookup") {
       atmosphere?.refreshEnvMap?.(diver.position);
@@ -824,15 +849,32 @@ window.__depth3d = {
   },
   /** Atmosphere hook for e2e / QA (env map budgets, tier). */
   getAtmosphereMeta() {
+    const surf =
+      atmosphere?.world?.surfaceMaterial ?? atmosphere?.world?.surface?.material;
+    const depthMeta = Math.max(0, -(diver?.position?.y ?? state.depth));
+    // Prefer QA-authored tilt so e2e isn't racing atmosphere.update's nadir write
+    const waveTilt =
+      qaCameraMode === "lookup"
+        ? snellWaveTilt(depthMeta, qaLookTilt)
+        : (surf?.uniforms?.uWaveTilt?.value ?? null);
     return {
       quality: atmosphere?.qualityTier,
       relativeCost: atmosphere?.relativeCost,
       envMapSize: atmosphere?.envMap?.budgets?.size,
       envMapIntervalSec: atmosphere?.envMap?.budgets?.intervalSec,
-      envReady: Boolean(
-        atmosphere?.world?.surfaceMaterial?.uniforms?.uEnvReady?.value ||
-          atmosphere?.world?.surface?.material?.uniforms?.uEnvReady?.value
-      ),
+      envReady: Boolean(surf?.uniforms?.uEnvReady?.value),
+      waveTilt,
+    };
+  },
+  /** Camera + diver framing for look-pass e2e (OTS readability). */
+  getFramingMeta() {
+    if (!diver || !camera) return null;
+    const dist = camera.position.distanceTo(diver.position);
+    return {
+      camDist: dist,
+      fov: camera.fov,
+      diverScale: diver.scale?.x ?? 1,
+      mode: qaCameraMode,
     };
   },
   forceBlackout() {

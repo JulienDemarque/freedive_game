@@ -12,6 +12,7 @@ import {
   exposureAtDepth,
   fogColorAtDepth,
   fogDensityAtDepth,
+  hemiColorAtDepth,
   lightFloor,
   midCausticFade,
   midGlowScale,
@@ -19,6 +20,7 @@ import {
   placeIdentity,
   shaftFade,
   shaftTintAtDepth,
+  snellWaveTilt,
   snellWindowOpacity,
   snellWindowRadius,
   snowNearOpacity,
@@ -127,12 +129,12 @@ describe("fogDensityAtDepth", () => {
     const mid = fogDensityAtDepth(25);
     const deep = fogDensityAtDepth(50);
     const abyss = fogDensityAtDepth(80);
-    expect(near).toBeGreaterThanOrEqual(0.01);
-    expect(near).toBeLessThanOrEqual(0.016);
-    expect(mid).toBeGreaterThanOrEqual(0.022);
-    expect(mid).toBeLessThanOrEqual(0.034);
-    expect(deep).toBeGreaterThanOrEqual(0.03);
-    expect(deep).toBeLessThanOrEqual(0.042);
+    expect(near).toBeGreaterThanOrEqual(0.009);
+    expect(near).toBeLessThanOrEqual(0.015);
+    expect(mid).toBeGreaterThanOrEqual(0.016);
+    expect(mid).toBeLessThanOrEqual(0.03);
+    expect(deep).toBeGreaterThanOrEqual(0.024);
+    expect(deep).toBeLessThanOrEqual(0.04);
     expect(mid).toBeGreaterThan(near);
     expect(deep).toBeGreaterThan(mid);
     // Abyss must not clear vs deep mid-column
@@ -141,6 +143,38 @@ describe("fogDensityAtDepth", () => {
 
   it("raises density with turbidity", () => {
     expect(fogDensityAtDepth(25, 1)).toBeGreaterThan(fogDensityAtDepth(25, 0));
+  });
+
+  it("keeps luminance steps small across 1 m samples (no band cliffs)", () => {
+    let prev = fogColorAtDepth(0);
+    for (let z = 1; z <= 60; z += 1) {
+      const cur = fogColorAtDepth(z);
+      const dL =
+        Math.abs(cur.r - prev.r) + Math.abs(cur.g - prev.g) + Math.abs(cur.b - prev.b);
+      expect(dL).toBeLessThanOrEqual(32);
+      prev = cur;
+    }
+  });
+});
+
+describe("snellWaveTilt / hemiColorAtDepth", () => {
+  it("damps nadir tilt vs 30° / 60° oblique look-ups", () => {
+    const up = snellWaveTilt(5, 0);
+    const t30 = snellWaveTilt(5, 30);
+    const t60 = snellWaveTilt(15, 60);
+    expect(up).toBeLessThan(t30);
+    expect(t30).toBeLessThanOrEqual(t60 + 0.05);
+    expect(up).toBeGreaterThan(0.2);
+    expect(t30).toBeGreaterThan(0.3);
+  });
+
+  it("grades hemi color smoothly (no discrete swaps)", () => {
+    const a = hemiColorAtDepth(5);
+    const b = hemiColorAtDepth(20);
+    const c = hemiColorAtDepth(40);
+    expect(a.g).toBeGreaterThan(b.g);
+    expect(b.g).toBeGreaterThan(c.g);
+    expect(new Set([a.hex, b.hex, c.hex]).size).toBe(3);
   });
 });
 

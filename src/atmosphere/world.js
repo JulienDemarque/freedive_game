@@ -185,7 +185,7 @@ export function createWorld(opts) {
       topR: 0.07 + Math.random() * 0.14,
       botR: 1.1 + Math.random() * 1.8,
       y: -h * 0.38,
-      opacity: 0.05 + Math.random() * 0.045,
+      opacity: 0.028 + Math.random() * 0.022,
       color: 0xe8fff8,
       mid: false,
       quality: qNorm,
@@ -201,7 +201,7 @@ export function createWorld(opts) {
       topR: 0.05,
       botR: 0.65 + Math.random() * 0.85,
       y: -18 - Math.random() * 14 - h * 0.3,
-      opacity: 0.018 + Math.random() * 0.016,
+      opacity: 0.01 + Math.random() * 0.01,
       color: 0x6ab0c8,
       mid: true,
       quality: qNorm,
@@ -213,28 +213,39 @@ export function createWorld(opts) {
 
   const seabed = new THREE.Group();
   scene.add(seabed);
-  const bedMat = new THREE.MeshStandardMaterial({
-    color: 0x0e2a38,
-    roughness: 0.95,
-    metalness: 0.04,
+  // Lit rock palette — teal / sand / olive so facets read through fog (not black blobs)
+  const makeRockMat = (color, emissive) =>
+    new THREE.MeshLambertMaterial({
+      color,
+      emissive,
+      emissiveIntensity: 0.55,
+      flatShading: true,
+    });
+  const bedMat = makeRockMat(0x2a6870, 0x143848);
+  const deepBedMat = makeRockMat(0x1e5060, 0x102838);
+  const rockMats = [
+    makeRockMat(0x3a7880, 0x1a4050),
+    makeRockMat(0x4a8070, 0x204838),
+    makeRockMat(0x5a8870, 0x284838),
+    makeRockMat(0x3a6888, 0x183850),
+    makeRockMat(0x688878, 0x284840),
+    makeRockMat(0x2e6070, 0x143040),
+  ];
+  const deepRockMats = [
+    makeRockMat(0x2a5870, 0x142838),
+    makeRockMat(0x306080, 0x183048),
+    makeRockMat(0x245060, 0x102030),
+  ];
+  const coralMat = new THREE.MeshLambertMaterial({
+    color: 0x4a9088,
+    emissive: 0x184038,
+    emissiveIntensity: 0.4,
     flatShading: true,
   });
-  const deepBedMat = new THREE.MeshStandardMaterial({
-    color: 0x071820,
-    roughness: 1,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const coralMat = new THREE.MeshStandardMaterial({
-    color: 0x2a5a58,
-    roughness: 0.85,
-    metalness: 0.05,
-    flatShading: true,
-  });
-  const abyssCoralMat = new THREE.MeshStandardMaterial({
-    color: 0x1a3858,
-    roughness: 0.9,
-    metalness: 0.08,
+  const abyssCoralMat = new THREE.MeshLambertMaterial({
+    color: 0x3a6888,
+    emissive: 0x102838,
+    emissiveIntensity: 0.42,
     flatShading: true,
   });
 
@@ -243,33 +254,37 @@ export function createWorld(opts) {
   seabed.add(makeTerrainDisk(28, Math.max(24, bedSeg - 24), 2.4, -38, bedMat));
   const reef = new THREE.Mesh(
     new THREE.IcosahedronGeometry(9, 1),
-    new THREE.MeshStandardMaterial({
-      color: 0x164850,
-      roughness: 0.92,
-      metalness: 0.05,
-      flatShading: true,
-    })
+    makeRockMat(0x246058, 0x0c2828)
   );
   reef.position.set(10, -16, -8);
   reef.scale.set(1.6, 0.55, 1.35);
   seabed.add(reef);
 
-  const rockCount = budgets.tier === "low" ? 28 : budgets.tier === "medium" ? 38 : 48;
+  const rockCount = budgets.tier === "low" ? 24 : budgets.tier === "medium" ? 32 : 40;
   for (let i = 0; i < rockCount; i++) {
     const deep = i > rockCount * 0.58;
+    const mats = deep ? deepRockMats : rockMats;
+    const detail = i % 3 === 0 ? 1 : 0;
     const rock = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.7 + Math.random() * 2.8, 0),
-      deep ? deepBedMat : bedMat
+      detail
+        ? new THREE.IcosahedronGeometry(0.55 + Math.random() * 1.6, 1)
+        : new THREE.DodecahedronGeometry(0.55 + Math.random() * 1.8, 0),
+      mats[i % mats.length]
     );
     const ang = Math.random() * Math.PI * 2;
-    const rad = 6 + Math.random() * 22;
+    const rad = 7 + Math.random() * 20;
     rock.position.set(
       Math.cos(ang) * rad,
       deep ? -55 - Math.random() * 85 : -8 - Math.random() * 32,
       Math.sin(ang) * rad
     );
     rock.rotation.set(Math.random(), Math.random(), Math.random());
-    rock.scale.set(1 + Math.random(), 0.4 + Math.random() * 1.1, 1 + Math.random());
+    // Milder scale — fewer frame-dominating slabs
+    rock.scale.set(
+      0.85 + Math.random() * 0.75,
+      0.45 + Math.random() * 0.85,
+      0.85 + Math.random() * 0.75
+    );
     seabed.add(rock);
   }
 
