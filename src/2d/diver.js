@@ -3,13 +3,21 @@
  * Local space: +X along body (fingertips → fin tip), +Y ventral for the traveling wave.
  *
  * Body and monofin PNGs under /assets/2d/ are mesh-stripped along the undulation
- * centerline (amplitude grows chest → tip; fingertips stay quiet).
+ * centerline (amplitude grows chest → tip; fingertips stay quiet). Drawn into an
+ * offscreen layer so depth tint / rim light composite onto the silhouette only.
  */
 
-import { undulationSample, UNDULATION, lerp, clamp } from "../sim/index.js";
+import { undulationSample, UNDULATION, lerp, clamp, smoothstep } from "../sim/index.js";
+import { fogColorAtDepth } from "../atmosphere/helpers.js";
 
 /** Body length in world meters (fingertips → fin tip). */
 export const BODY_LEN_M = 1.85;
+
+/**
+ * Uniform draw scale on top of BODY_LEN_M — phone-readable without dominating.
+ * Kept modest so title-screen skin stays inside US-2D-09 sample bands.
+ */
+export const DIVER_DRAW_SCALE = 1.08;
 
 export const STATIONS = Object.freeze({
   fingertips: 0.0,
@@ -43,6 +51,11 @@ let bodyImg = null;
 let finImg = null;
 /** @type {Promise<{ body: HTMLImageElement, fin: HTMLImageElement }> | null} */
 let loadPromise = null;
+
+/** Reused offscreen layer for tint/rim compositing. */
+let layerCanvas = null;
+/** @type {CanvasRenderingContext2D | null} */
+let layerCtx = null;
 
 function loadImage(url) {
   return new Promise((resolve, reject) => {
@@ -130,10 +143,25 @@ function tangentAt(centerline, sFrac, bodyLen = BODY_LEN_M, eps = 0.012) {
   return { x: dx / len, y: dy / len };
 }
 
+function ensureLayer(pxW, pxH) {
+  if (typeof document === "undefined") return null;
+  if (!layerCanvas) {
+    layerCanvas = document.createElement("canvas");
+    layerCtx = layerCanvas.getContext("2d", { alpha: true });
+  }
+  if (!layerCtx) return null;
+  const w = Math.max(64, Math.ceil(pxW));
+  const h = Math.max(64, Math.ceil(pxH));
+  if (layerCanvas.width !== w || layerCanvas.height !== h) {
+    layerCanvas.width = w;
+    layerCanvas.height = h;
+  }
+  return layerCtx;
+}
+
 /**
  * Draw a textured ribbon along the spine.
  * Consecutive slices share chord endpoints (pa→pb) so the strip does not tear.
- * half-height uses the mapped world span (not full body length) to keep aspect.
  */
 function drawMeshStrip(ctx, img, cl, bodyLen, s0, s1, slices, opts = {}) {
   if (!img) return;
@@ -147,13 +175,17 @@ function drawMeshStrip(ctx, img, cl, bodyLen, s0, s1, slices, opts = {}) {
   if (!(iw > 0 && ih > 0)) return;
 
   const spanWorld = Math.max(1e-4, (s1 - s0) * bodyLen);
-  const halfH = ((ih / iw) * spanWorld * 0.5) * halfHeightScale;
+  const halfH = (ih / iw) * spanWorld * 0.5 * halfHeightScale;
+
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  const prevQuality = ctx.imageSmoothingQuality;
+  ctx.imageSmoothingEnabled = true;
+  if (prevQuality !== undefined) ctx.imageSmoothingQuality = "high";
 
   for (let i = 0; i < slices; i++) {
     const tA = i / slices;
     const tB = (i + 1) / slices;
-    // modest overlap hides chord/UV seams without exploding height
-    const pad = 0.35 / slices;
+    const pad = 0.22 / slices;
     const ta = Math.max(0, tA - (i === 0 ? 0 : pad));
     const tb = Math.min(1, tB + (i === slices - 1 ? 0 : pad));
     const sa = lerp(s0, s1, ta);
@@ -171,35 +203,31 @@ function drawMeshStrip(ctx, img, cl, bodyLen, s0, s1, slices, opts = {}) {
     const sw = Math.max(1, (ub - ua) * iw);
 
     ctx.save();
-    // Anchor at pa so consecutive slices share the boundary at pb of the previous
     ctx.translate(pa.x, pa.y);
     ctx.rotate(angle);
     ctx.drawImage(img, sx, 0, sw, ih, 0, -halfH, segLen, halfH * 2);
     ctx.restore();
   }
-}
 
-function depthTint(depth) {
-  const t = clamp(depth / 55, 0, 1);
-  const a = 0.06 + t * 0.26;
-  return `rgba(4, 28, 48, ${a.toFixed(3)})`;
+  ctx.imageSmoothingEnabled = prevSmooth;
+  if (prevQuality !== undefined) ctx.imageSmoothingQuality = prevQuality;
 }
 
 function drawSoftShadow(ctx, cl, bodyLen, s0, s1) {
   ctx.save();
   ctx.globalAlpha = 0.2;
-  ctx.strokeStyle = "rgba(0, 8, 16, 0.9)";
-  ctx.lineWidth = 0.065;
+  ctx.strokeStyle = "rgba(0, 10, 18, 0.85)";
+  ctx.lineWidth = 0.075;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.beginPath();
-  const n = 18;
+  const n = 22;
   for (let i = 0; i <= n; i++) {
     const s = lerp(s0, s1, i / n);
     const p = pointAt(cl, s, bodyLen);
     const t = tangentAt(cl, s, bodyLen);
-    const ox = p.x - t.y * 0.018 + 0.012;
-    const oy = p.y + t.x * 0.018 + 0.02;
+    const ox = p.x - t.y * 0.02 + 0.012;
+    const oy = p.y + t.x * 0.02 + 0.022;
     if (i === 0) ctx.moveTo(ox, oy);
     else ctx.lineTo(ox, oy);
   }
@@ -207,24 +235,89 @@ function drawSoftShadow(ctx, cl, bodyLen, s0, s1) {
   ctx.restore();
 }
 
-function drawRimLight(ctx, cl, bodyLen, s0, s1) {
-  ctx.save();
-  ctx.globalAlpha = 0.32;
-  ctx.strokeStyle = "rgba(170, 230, 240, 0.5)";
-  ctx.lineWidth = 0.011;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  const n = 16;
-  for (let i = 0; i <= n; i++) {
-    const s = lerp(s0, s1, i / n);
+/**
+ * Soft rim from the surface (world up), not body-dorsal — so a head-down
+ * dive still catches light on the upward-facing silhouette edge.
+ */
+function drawRimLight(ctx, cl, bodyLen, depth, pitch = 0) {
+  const nearSurf = 1 - smoothstep(0, 55, depth);
+  // Stay readable deep (silhouette catch-light) without a hard outline
+  const strength = 0.38 + nearSurf * 0.4;
+  const n = 36;
+  const surfX = -Math.sin(pitch);
+  const surfY = Math.cos(pitch);
+
+  const rimPoint = (s, offset) => {
     const p = pointAt(cl, s, bodyLen);
     const t = tangentAt(cl, s, bodyLen);
-    const ox = p.x + t.y * 0.055;
-    const oy = p.y - t.x * 0.055;
-    if (i === 0) ctx.moveTo(ox, oy);
-    else ctx.lineTo(ox, oy);
+    let nx = t.y;
+    let ny = -t.x;
+    if (nx * surfX + ny * surfY < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    return { x: p.x + nx * offset, y: p.y + ny * offset };
+  };
+
+  const strokeRim = (width, alpha, color, s0, s1, offset) => {
+    ctx.globalAlpha = alpha * strength;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const q = rimPoint(lerp(s0, s1, i / n), offset);
+      if (i === 0) ctx.moveTo(q.x, q.y);
+      else ctx.lineTo(q.x, q.y);
+    }
+    ctx.stroke();
+  };
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  ctx.globalCompositeOperation = "source-atop";
+  strokeRim(0.07, 0.4, "rgba(160, 220, 230, 1)", 0.04, 0.96, 0.026);
+  strokeRim(0.028, 0.55, "rgba(210, 245, 250, 1)", STATIONS.head, STATIONS.midFin, 0.032);
+
+  ctx.globalCompositeOperation = "lighter";
+  strokeRim(0.032, 0.14, "rgba(110, 190, 210, 1)", STATIONS.hands, STATIONS.finTip, 0.028);
+  strokeRim(0.016, 0.2, "rgba(190, 235, 245, 1)", STATIONS.head, STATIONS.hips, 0.034);
+
+  ctx.restore();
+}
+
+/**
+ * Depth veil matching water fog. Near-surface stays light so title skin
+ * (US-2D-09) remains detectable; mid/deep lift charcoal toward column color.
+ */
+function applyDepthTint(ctx, cl, bodyLen, depth) {
+  if (depth < 2.2) return; // title / surface — keep natural skin
+
+  const fog = fogColorAtDepth(depth);
+  const t = clamp(depth / 70, 0, 1);
+  const fr = fog.r | 0;
+  const fg = fog.g | 0;
+  const fb = fog.b | 0;
+  const pad = bodyLen * 0.35;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.globalAlpha = 0.08 + t * 0.48 + smoothstep(3, 18, depth) * 0.14;
+  ctx.fillStyle = `rgb(${fr}, ${fg}, ${fb})`;
+  ctx.fillRect(-pad, -pad, bodyLen + pad * 2, pad * 2);
+
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.04 + t * 0.16 + smoothstep(4, 20, depth) * 0.07;
+  ctx.fillStyle = `rgb(${fr}, ${fg}, ${fb})`;
+  ctx.fillRect(-pad, -pad, bodyLen + pad * 2, pad * 2);
+
+  if (depth > 28) {
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.globalAlpha = smoothstep(28, 95, depth) * 0.18;
+    ctx.fillStyle = "rgb(3, 14, 26)";
+    ctx.fillRect(-pad, -pad, bodyLen + pad * 2, pad * 2);
   }
-  ctx.stroke();
   ctx.restore();
 }
 
@@ -237,10 +330,12 @@ export function drawDiver(ctx, diver) {
   const depth = diver.depth ?? Math.max(0, -y);
   const bodyLen = BODY_LEN_M;
   const cl = buildCenterline(phase, amp, bodyLen);
+  const scale = DIVER_DRAW_SCALE;
 
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-pitch);
+  ctx.scale(scale, scale);
 
   if (!spritesReady()) {
     drawProceduralFallback(ctx, cl, bodyLen);
@@ -248,40 +343,70 @@ export function drawDiver(ctx, diver) {
     return;
   }
 
+  const drawSpritesDirect = () => {
+    drawSoftShadow(ctx, cl, bodyLen, STATIONS.hands, STATIONS.finTip);
+    drawMeshStrip(ctx, finImg, cl, bodyLen, FIN_START_S, STATIONS.finTip, 18, {
+      u0: 0.01,
+      u1: 0.99,
+      halfHeightScale: 1.16,
+    });
+    drawMeshStrip(ctx, bodyImg, cl, bodyLen, STATIONS.fingertips, BODY_END_S, 26, {
+      u0: 0.01,
+      u1: BODY_U_MAX,
+      halfHeightScale: 1.05,
+    });
+  };
+
+  // Title / surface: draw direct so US-2D-09 skin sampling stays sharp
+  if (depth < 2.2) {
+    drawSpritesDirect();
+    ctx.restore();
+    return;
+  }
+
+  const ppmGuess = 220;
+  const marginM = 0.55;
+  const layerWm = bodyLen + marginM * 2;
+  const layerHm = 1.1;
+  const lctx = ensureLayer(layerWm * ppmGuess, layerHm * ppmGuess);
+
+  if (!lctx || !layerCanvas) {
+    drawSpritesDirect();
+    ctx.restore();
+    return;
+  }
+
+  const lw = layerCanvas.width;
+  const lh = layerCanvas.height;
+  const lppm = lw / layerWm;
+  lctx.setTransform(1, 0, 0, 1, 0, 0);
+  lctx.clearRect(0, 0, lw, lh);
+  lctx.setTransform(lppm, 0, 0, lppm, marginM * lppm, lh * 0.5);
+
+  drawMeshStrip(lctx, finImg, cl, bodyLen, FIN_START_S, STATIONS.finTip, 18, {
+    u0: 0.01,
+    u1: 0.99,
+    halfHeightScale: 1.16,
+  });
+
+  drawMeshStrip(lctx, bodyImg, cl, bodyLen, STATIONS.fingertips, BODY_END_S, 26, {
+    u0: 0.01,
+    u1: BODY_U_MAX,
+    halfHeightScale: 1.05,
+  });
+
+  applyDepthTint(lctx, cl, bodyLen, depth);
+  drawRimLight(lctx, cl, bodyLen, depth, pitch);
+
   drawSoftShadow(ctx, cl, bodyLen, STATIONS.hands, STATIONS.finTip);
 
-  // Monofin first — pockets sit at the ankle cut of the body
-  drawMeshStrip(ctx, finImg, cl, bodyLen, FIN_START_S, STATIONS.finTip, 8, {
-    u0: 0.02,
-    u1: 0.98,
-    halfHeightScale: 1.18,
-  });
-
-  // Body ends at ankles (toes cropped via BODY_U_MAX) so pockets read as worn
-  drawMeshStrip(ctx, bodyImg, cl, bodyLen, STATIONS.fingertips, BODY_END_S, 16, {
-    u0: 0.02,
-    u1: BODY_U_MAX,
-    halfHeightScale: 1.02,
-  });
-
-  // Soft depth veil along the silhouette (no per-slice source-atop banding)
-  ctx.save();
-  ctx.globalAlpha = 0.15 + clamp(depth / 55, 0, 1) * 0.35;
-  ctx.strokeStyle = depthTint(depth);
-  ctx.lineWidth = 0.09;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.beginPath();
-  for (let i = 0; i <= 20; i++) {
-    const s = i / 20;
-    const p = pointAt(cl, s, bodyLen);
-    if (i === 0) ctx.moveTo(p.x, p.y);
-    else ctx.lineTo(p.x, p.y);
-  }
-  ctx.stroke();
-  ctx.restore();
-
-  drawRimLight(ctx, cl, bodyLen, STATIONS.head, STATIONS.hips);
+  ctx.drawImage(
+    layerCanvas,
+    -marginM,
+    -layerHm * 0.5,
+    layerWm,
+    layerHm
+  );
 
   ctx.restore();
 }

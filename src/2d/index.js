@@ -10,6 +10,7 @@ export {
 
 export {
   BODY_LEN_M,
+  DIVER_DRAW_SCALE,
   STATIONS,
   buildCenterline,
   lateralAt,
