@@ -16,7 +16,7 @@
     "e2e:stories": "npm run e2e:3d && npm run e2e:2d-stories"
   },
   "devDependencies": {
-    "playwright-core": "^1.65.2",
-    "vitest": "^3.0.5"
+    "playwright-core": "^1.66.0",
+    "vitest": "^5.1.2"
   }
 }
